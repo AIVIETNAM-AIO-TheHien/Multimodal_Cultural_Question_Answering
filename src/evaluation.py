@@ -61,7 +61,8 @@ def score_dev(official: Path, python: Path, parquet: Path, ids: list[str],
         raise ValueError("Gold and inference IDs do not match")
     gold_path = output.with_name(f"gold_{stage}_en.jsonl")
     atomic_write(gold_path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in gold))
-    env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    # Colab's inline backend belongs to the notebook kernel, not the scorer venv.
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "", "MPLBACKEND": "Agg"}
     env.pop("MMCQA_MODEL_DIR", None)
     completed = subprocess.run(
         [str(python), str(official / "scorer/score.py"), "--gold", str(gold_path),
