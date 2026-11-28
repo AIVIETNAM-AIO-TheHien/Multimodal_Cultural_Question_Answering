@@ -1,1 +1,2 @@
 ﻿Model,GPU,Quantization,Split,BERTScore_F1,BERTScore_Precision,BERTScore_Recall,BLEU,ROUGE_L,Coverage
+Qwen2.5-Omni-3B,T4,NF4,devtest,0.741957,0.69763,0.795031,9.721,0.252008,1.0
