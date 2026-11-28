@@ -1,0 +1,32 @@
+gpu: T4
+models:
+  - id: Qwen/Qwen2.5-Omni-3B
+    revision: f75b40e3da2003cdd6e1829b1f420ca70797c34e
+    family: omni
+    parameter_billions: 5.537
+    precision: nf4
+  - id: Qwen/Qwen3-VL-4B-Instruct
+    revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+    family: qwen
+    parameter_billions: 4.438
+    precision: nf4
+  - id: Qwen/Qwen3-VL-8B-Instruct
+    revision: 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b
+    family: qwen
+    parameter_billions: 8.767
+    precision: nf4
+  - id: Qwen/Qwen3.5-9B
+    revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
+    family: qwen_hybrid
+    parameter_billions: 9.653
+    precision: nf4
+  - id: OpenGVLab/InternVL3_5-8B-HF
+    revision: 741a7d03020411e666c6109218ab71e08151ef86
+    family: internvl
+    parameter_billions: 8.528
+    precision: int8
+  - id: google/gemma-4-12B-it
+    revision: 43c9d014b231474fa7212dbb48a762566c2b255d
+    family: gemma_unified
+    parameter_billions: 11.96
+    precision: nf4

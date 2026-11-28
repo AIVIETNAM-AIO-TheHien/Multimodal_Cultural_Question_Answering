@@ -1,0 +1,29 @@
+gpu: L4
+models:
+  - id: Qwen/Qwen3.5-9B
+    revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
+    family: qwen_hybrid
+    parameter_billions: 9.653
+    precision: bf16
+  - id: google/gemma-4-26B-A4B-it
+    revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+    family: gemma
+    parameter_billions: 25.806
+    precision: nf4
+    fused_expert_parameters: 22837985280
+  - id: Qwen/Qwen3.6-27B
+    revision: 1cda14dd71a3f47115850eb790f416f165da1cb5
+    family: qwen_hybrid
+    parameter_billions: 27.781
+    precision: nf4
+  - id: Qwen/Qwen3.8-27B
+    revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+    family: qwen_hybrid
+    parameter_billions: 27.781
+    precision: nf4
+  - id: Qwen/Qwen3.6-35B-A3B
+    revision: 345d467b117d1fd5eda9b879a5988de9ae5f47a7
+    family: qwen_hybrid
+    parameter_billions: 35.952
+    precision: nf4
+    fused_expert_parameters: 32212254720
