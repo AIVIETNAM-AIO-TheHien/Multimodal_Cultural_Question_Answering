@@ -22,6 +22,8 @@ def infer(request: dict):
     rows = request["samples"]
     known = load_journal(journal, set(request["valid_ids"]))
     remaining = [row for row in rows if row["id"] not in known]
+    completed = len(rows) - len(remaining)
+    model_id = request["spec"]["id"]
     if not remaining:
         return
 
@@ -35,11 +37,13 @@ def infer(request: dict):
             raise RuntimeError("One CUDA GPU must be visible to the model worker")
         set_seed(SEED)
         torch.cuda.reset_peak_memory_stats()
+        print(f"{model_id}: loading model ({completed}/{len(rows)} already saved)", flush=True)
         model, processor, loaded = load_model(request["spec"])
         torch.cuda.synchronize()
         load_seconds = time.perf_counter() - start
         evidence.update(loaded)
         evidence["load_seconds"] = max(load_seconds, evidence.get("load_seconds", 0))
+        print(f"{model_id}: loaded in {load_seconds:.1f}s, generating answers", flush=True)
         phase = "inference"
         latency_total = sum(record["latency_ms"] for record in known.values())
         with journal.open("a", encoding="utf-8", newline="\n") as stream, torch.inference_mode():
@@ -62,7 +66,8 @@ def infer(request: dict):
                 known[active_id] = record
                 latency_total += record["latency_ms"]
                 if index == 1 or index % 20 == 0 or index == len(remaining):
-                    print(f"{request['spec']['id']} {index}/{len(remaining)} new answers", flush=True)
+                    print(f"{model_id}: {completed + index}/{len(rows)} saved (+{index} this run)",
+                          flush=True)
             else:
                 evidence.update(status="complete", stopped_id=None)
     except torch.cuda.OutOfMemoryError as exc:

@@ -7,8 +7,8 @@ from pathlib import Path
 import nbformat
 import pytest
 
-from src import benchmark
-from src.artifacts import load_journal, publish_submission
+from src import benchmark, worker_output
+from src.artifacts import atomic_json, fingerprint, load_journal, publish_submission
 from src.data_loader import load_image, read_rows, select_samples
 
 REPO = Path(__file__).resolve().parents[1]
@@ -61,6 +61,51 @@ def test_resume_repairs_only_torn_tail(tmp_path):
         load_journal(path, {"a"})
 
 
+def test_worker_relays_progress_before_exit(monkeypatch, tmp_path):
+    marker = tmp_path / "seen"
+    observed = []
+
+    def handle_line(line, *, end, flush):
+        assert flush
+        observed.append(line.strip())
+        marker.touch()
+
+    monkeypatch.setattr(worker_output, "print", handle_line, raising=False)
+    script = """
+import sys
+import time
+from pathlib import Path
+
+print("215/1000 saved", flush=True)
+for _ in range(100):
+    if Path(sys.argv[1]).exists():
+        print("worker finished", file=sys.stderr, flush=True)
+        break
+    time.sleep(0.05)
+else:
+    sys.exit("progress was not relayed while worker was active")
+"""
+    assert worker_output.run_worker([sys.executable, "-u", "-c", script, str(marker)],
+                                    os.environ.copy()) == 0
+    assert observed == ["215/1000 saved", "worker finished"]
+
+
+def test_progress_update_reuses_legacy_journal(tmp_path):
+    _, current_source, revision = benchmark.provenance()
+    prior = {"source_sha": "37444a0998cfb5a2c62f860e54119f6aa57295d4dea9fee7015bb84b192390f4",
+             "code_revision": "d48da667d2090c9b123fb205bf4e25fe57ed06cb",
+             "split": "devtest", "model": {"id": "Qwen/Qwen2.5-Omni-3B", "precision": "nf4"}}
+    current = {**prior, "source_sha": current_source, "code_revision": revision}
+    run = tmp_path / "runs" / fingerprint(prior)
+    atomic_json(run / "manifest.json", prior)
+    assert worker_output.resume_identity(tmp_path, current) == current
+    journal = run / "predictions.jsonl"
+    journal.write_text('{"id":"a","answer":"answer","latency_ms":4}\n')
+    assert worker_output.resume_identity(tmp_path, current) == prior
+    changed = {**current, "model": {**current["model"], "precision": "fp16"}}
+    assert worker_output.resume_identity(tmp_path, changed) == changed
+
+
 def test_official_checker_and_no_clobber(tmp_path):
     parquet, rows = local_split("devtest")
     if not (OFFICIAL / "format_checker/check_format.py").is_file():
@@ -88,7 +133,7 @@ def test_export_and_download_between_workers(monkeypatch, tmp_path):
     monkeypatch.setattr(benchmark, "provenance", lambda: ({}, "mock", "source"))
     events = []
 
-    def worker(command, check, env):
+    def worker(command, env):
         request = json.loads(Path(command[-1]).read_text())
         name = request["spec"]["id"]
         events.append(("infer", name))
@@ -97,7 +142,7 @@ def test_export_and_download_between_workers(monkeypatch, tmp_path):
         journal.write_text("".join(json.dumps({"id": row["id"], "latency_ms": 5,
                                                  "answer": "Mock"}) + "\n"
                                    for row in request["samples"]), encoding="utf-8")
-        return benchmark.subprocess.CompletedProcess(command, 0)
+        return 0
 
     def validate(_, gold, file):
         assert gold == parquet
@@ -108,7 +153,7 @@ def test_export_and_download_between_workers(monkeypatch, tmp_path):
         assert Path(path).is_file()
         events.append(("download", Path(path).name))
 
-    monkeypatch.setattr(benchmark.subprocess, "run", worker)
+    monkeypatch.setattr(benchmark, "run_worker", worker)
     monkeypatch.setattr(benchmark, "check_submission", validate)
     models = ["Qwen/Qwen2.5-Omni-3B", "Qwen/Qwen3-VL-4B-Instruct"]
     args = (REPO / "configs/t4.yaml", "devtest", tmp_path, DATA, OFFICIAL, Path(sys.executable))

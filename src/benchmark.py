@@ -18,6 +18,7 @@ from .artifacts import (atomic_json, fingerprint, load_journal, publish_submissi
 from .data_loader import (DATASET_ID, DATASET_REVISION, MAX_NEW_TOKENS, MAX_PIXELS,
                           PROMPT, SEED, STAGES, prepare_split, read_rows, select_samples)
 from .evaluation import OFFICIAL_REVISION, check_submission, score_dev
+from .worker_output import run_worker, resume_identity
 
 SUPPORTED_PRECISIONS = {"nf4", "int8", "bf16", "fp16"}
 
@@ -113,7 +114,7 @@ def _export_name(spec, results, run_id, explicit_precision, tag):
 def _run_one(*, results, base, spec, stage, ids, samples, rows, media, parquet, existing,
              official, scorer_python, download, rate, remaining_cu, explicit_precision, tag):
     split = STAGES[stage][0]
-    identity = {**base, "split": split, "model": spec}
+    identity = resume_identity(results, {**base, "split": split, "model": spec})
     run_id = fingerprint(identity)
     directory = results / "runs" / run_id
     directory.mkdir(parents=True, exist_ok=True)
@@ -136,9 +137,10 @@ def _run_one(*, results, base, spec, stage, ids, samples, rows, media, parquet, 
     valid_ids = {row["id"] for row in rows}
     predictions = load_journal(directory / "predictions.jsonl", valid_ids)
     missing = len(set(ids) - predictions.keys())
+    smoke_identity = resume_identity(results, {**base, "split": "dev", "model": spec})
     smoke = next((row for row in existing if row["stage"] == "smoke"
                   and row["status"] == "complete"
-                  and row["run_id"] == fingerprint({**identity, "split": "dev"})), None)
+                  and row["run_id"] == fingerprint(smoke_identity)), None)
     if rate and missing and smoke:
         gpu_data = results / "runs" / smoke["run_id"] / "gpu.json"
         load_seconds = json.loads(gpu_data.read_text(encoding="utf-8")).get("load_seconds", 0)
@@ -157,6 +159,8 @@ def _run_one(*, results, base, spec, stage, ids, samples, rows, media, parquet, 
 
     evidence = {}
     if missing:
+        print(f"{spec['id']} {stage}: {len(ids) - missing}/{len(ids)} saved. Starting worker.",
+              flush=True)
         request = {"directory": str(directory), "samples": samples, "valid_ids": sorted(valid_ids),
                    "spec": spec, "media": str(media),
                    "deadline": time.time() + remaining_cu * 3600 / rate if rate else None}
@@ -169,10 +173,10 @@ def _run_one(*, results, base, spec, stage, ids, samples, rows, media, parquet, 
                 worker_env["HF_HUB_CACHE"] = str(Path(local) / "hub")
             else:
                 worker_env["HF_HUB_CACHE"] = worker_env["MMCQA_MODEL_CACHE"]
-            completion = subprocess.run([sys.executable, "-m", "src.inference", str(request_path)],
-                                        check=False, env=worker_env)
-        if completion.returncode:
-            evidence = {"status": "failed", "error": f"Worker exited {completion.returncode}"}
+            returncode = run_worker([sys.executable, "-u", "-m", "src.inference", str(request_path)],
+                                    worker_env)
+        if returncode:
+            evidence = {"status": "failed", "error": f"Worker exited {returncode}"}
         predictions = load_journal(directory / "predictions.jsonl", valid_ids)
     if telemetry.exists():
         evidence = {**json.loads(telemetry.read_text(encoding="utf-8")), **evidence}
@@ -266,7 +270,8 @@ def run_benchmark(config: Path, stage: str, results: Path, media: Path, official
         if stage == "full-dev":
             scores = {row["run_id"]: row["bert_score_f1"] for row in existing
                       if row["stage"] == "screening" and row["status"] == "complete"}
-            ranked = [(scores.get(fingerprint({**base, "split": "dev", "model": spec})), spec)
+            ranked = [(scores.get(fingerprint(resume_identity(
+                results, {**base, "split": "dev", "model": spec}))), spec)
                       for spec in specs]
             for score, spec in ranked:
                 if score is None:
