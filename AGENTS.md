@@ -30,7 +30,7 @@ Tạo thành phần khi task cần và kiểm tra file thực tế trước khi 
 - Với benchmark zero-shot, giữ giao thức so sánh trong README. Ghi dataset revision, split và track, model ID và revision, GPU, quantization, prompt, tham số sinh đáp án, seed, commit code, số mẫu và đường dẫn dự đoán. Ghi riêng khi cấu hình hoặc split thay đổi.
 - Sau khi sửa pipeline, chạy thử một tập nhỏ có ID thật, ảnh thật và câu hỏi thật trước khi chạy toàn split. Báo rõ kết quả từ dữ liệu giả lập, chạy thử, chạy đủ split hay leaderboard. Chỉ điền điểm vào bảng kết quả khi có log scorer hoặc kết quả từ leaderboard để đối chiếu.
 - Khi chấm local, dùng split có đáp án chuẩn và cấu hình scorer chính thức cho BERTScore F1. Giữ nhãn đánh giá ngoài dữ liệu dùng để tinh chỉnh. Ghi metric, phiên bản scorer và số câu có đáp án.
-- Xuất JSONL một dòng cho mỗi ID với `id` và `answer`. Đối chiếu đúng track, phase và split theo hướng dẫn hiện hành. Dùng checker chính thức với `--ids` trên file thực tế sẽ nộp, kể cả khi đóng ZIP. Kiểm tra và ghi lại số ID khớp, số câu trả lời rỗng và đường dẫn artifact.
+- Xuất một mảng JSON, mỗi ID có một object gồm `id`, `answer` và `lang`. Dùng `lang: "en"` cho track hiện tại. Đối chiếu đúng track, phase và split theo hướng dẫn hiện hành. Dùng checker chính thức với `--ids` trên file thực tế sẽ nộp, kể cả khi đóng ZIP. Kiểm tra và ghi lại số ID khớp, số câu trả lời rỗng và đường dẫn artifact.
 
 Ví dụ khi checkout checker đã được xác minh nằm ở `../mmcultureqa/`. Thay hai đường dẫn dữ liệu bằng file của lần chạy thực tế.
 
