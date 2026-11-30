@@ -419,11 +419,7 @@ def _compute_hist_bins(series_list: Sequence[Sequence[float]], max_bins: int = 3
     combined = [float(v) for seq in series_list for v in seq if v is not None and math.isfinite(float(v))]
     if not combined:
         return np.array([0.0, 1.0])
-    lo = float(np.percentile(combined, 0.5))
-    hi = float(np.percentile(combined, 99.5))
-    if lo >= hi:
-        lo = min(combined)
-        hi = max(combined)
+    lo, hi = min(combined), max(combined)
     if lo == hi:
         return np.array([lo - 0.5, hi + 0.5])
     return np.linspace(lo, hi, max_bins + 1)
@@ -453,7 +449,7 @@ def _plot_geometry_and_size(
             "Width / Height",
             [thresholds.get("extreme_geometry_aspect_p01"), thresholds.get("extreme_geometry_aspect_p99")],
         ),
-        (axes[1, 1], sizes_kb, "Image File Size (KB)", "Kilobytes", []),
+        (axes[1, 1], sizes_kb, "Image File Size", "KiB", []),
     ]
 
     for ax, data_map, title, xlabel, vlines in panels:

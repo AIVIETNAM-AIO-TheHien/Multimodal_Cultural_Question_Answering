@@ -848,11 +848,8 @@ def _compute_bins(series_list: Sequence[Sequence[float]], max_bins: int = 30) ->
     hi = max(combined)
     if lo == hi:
         return np.array([lo - 0.5, hi + 0.5])
-    # Clip visual upper tail at 99.5th percentile if very heavy-tailed while keeping max>=lo+1
-    hi_vis = float(np.percentile(combined, 99.5))
-    hi_use = max(hi_vis, lo + 1.0)
-    n_bins = min(max_bins, max(5, int(math.ceil(hi_use - lo))))
-    return np.linspace(lo, hi_use, n_bins + 1)
+    n_bins = min(max_bins, max(5, int(math.ceil(hi - lo))))
+    return np.linspace(lo, hi, n_bins + 1)
 
 
 def _plot_text_length_distributions(
