@@ -1,0 +1,14 @@
+name: mmcultureqa
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - pytest
+  - nbformat
+  - pyarrow>=18
+  - pillow>=10
+  - pyyaml>=6
+  - filelock>=3.16
+  - huggingface_hub
