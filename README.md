@@ -72,4 +72,6 @@ All seven runs report 100% coverage. These public leaderboard scores use the dev
 
 Error analysis, prompt experiments, retrieval, and model adaptation are later phases.
 
+The provisional [annotation v0.2 protocol](annotation/README.md) defines the two-pass workflow and offline validator for English MENA Train and Dev.
+
 [Official task and evaluation](https://mmcultureqa-semeval27.github.io/tasks/) · [Participation guide](https://mmcultureqa-semeval27.github.io/participate/)

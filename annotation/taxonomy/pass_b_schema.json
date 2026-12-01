@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MMCultureQA annotation Pass B",
+  "type": "object",
+  "properties": {
+    "sample_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "taxonomy_version": {
+      "const": "0.2"
+    },
+    "pass": {
+      "const": "B"
+    },
+    "answer_type": {
+      "enum": [
+        "name",
+        "list",
+        "attribute",
+        "number",
+        "explanation",
+        "mixed",
+        "other",
+        "unknown"
+      ]
+    },
+    "required_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "direct_visual",
+                "readable_text",
+                "question_provided",
+                "external_knowledge",
+                "insufficient_or_conflicting"
+              ]
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "support": {
+            "enum": [
+              "grounded",
+              "external_needed",
+              "unsupported",
+              "conflicting"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "claim",
+          "evidence",
+          "support",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extra_reference_details": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true,
+      "minItems": 0
+    },
+    "answerability": {
+      "enum": [
+        "answerable",
+        "partially_answerable",
+        "requires_external_knowledge",
+        "unanswerable",
+        "unknown"
+      ]
+    },
+    "reference_uncertainty": {
+      "enum": [
+        "none_observed",
+        "hedged_or_ambiguous",
+        "unsupported_detail",
+        "conflicting",
+        "missing_or_unusable"
+      ]
+    },
+    "disagreement_notes": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "sample_id",
+    "taxonomy_version",
+    "pass",
+    "answer_type",
+    "required_claims",
+    "extra_reference_details",
+    "answerability",
+    "reference_uncertainty",
+    "disagreement_notes"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "reference_uncertainty": {
+        "const": "missing_or_unusable"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "answer_type": {
+        "const": "unknown"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "required_claims": {
+        "minItems": 1
+      }
+    }
+  }
+}
