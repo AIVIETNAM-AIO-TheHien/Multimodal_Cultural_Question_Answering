@@ -1,0 +1,15 @@
+# Research roadmap
+
+The public zero-shot benchmark in the [README](../README.md) is the historical starting point. The stages below follow the [research report §14](../output/pdf/MMCultureQA_Task2_English_Research_Report.pdf). Its paired baseline is a separate experiment on a Train validation slice. See [STATUS](STATUS.md) for observed progress.
+
+| Phase | Depends on | Deliverable | Exit criterion |
+| --- | --- | --- | --- |
+| 1. Lock data and evaluation design | Pinned data, EDA and development history | ID roles, Train partition grouped by image, duplicate groups, exposed Dev IDs, versioned protocol and locked audit sampling record | Each ID has a role. Check image, QA and source-document overlap before admitting knowledge-base content. |
+| 2. Refine and audit annotation | Separated development and audit items | Refine the codebook on two rounds of 30 Train items, compare 4B and 30B on shared IDs, freeze prompts and codebook, then conduct the §7 audit | Estimate quality with uncertainty and denominators. Proposed expansion gates are domain accuracy ≥85%, subcategory macro-F1 ≥0.70 and accepted country-label precision ≥90%. Where evidence is insufficient, revise and re-audit independently or retain manual review. |
+| 3. Compare paired baselines | Locked Train validation IDs and reliable slice labels | Run 4B, 27B and InternVL on the same 200 Train validation IDs with matched image/token budgets. Save per-ID scores and predictions, latency, VRAM and errors. | Estimate paired differences and confidence intervals. Identify a failure type with enough confirmed cases for intervention. |
+| 4. Test one intervention at a time | Diagnosed failures and a paired baseline | Test P1 first. Consider P2 for OCR failures, R1 when evidence recall@3 supports retrieval, T1 when audited Train data supports learning the residual errors. | Proposed retention rule is ΔF1 ≥0.003, paired 95% CI above zero and no increase in severe cultural errors on audit. Stop when improvement cannot justify further evaluation. |
+| 5. Confirm a submission configuration | A locked candidate and held-out evaluation | Evaluate by group on Dev, compare improved 4B with 27B and remeasure L4 VRAM. | Select 27B if entity accuracy and F1 gains persist with adequate coverage and runtime. For a near tie, retain 4B. Validate the final artifact under the current submission protocol. |
+
+**Audit sampling matters.** The report proposes 240 probability-sampled IDs (192 Train, 48 Dev), 48 separate targeted difficult cases and 32 blind repeat reviews after 7–14 days. The repeats are drawn from the 240. Together with 60 development IDs, this gives 348 distinct IDs and 380 reviews. Only the probability sample contributes to population estimates. Use §7 for strata, weights, seed and interval calculation, and the [annotation runbook](../annotation/README.md) for pass order and development exclusions.
+
+Update when research dependencies, deliverables or exit criteria change. Record the rationale for changing a gate in [DECISIONS](DECISIONS.md).

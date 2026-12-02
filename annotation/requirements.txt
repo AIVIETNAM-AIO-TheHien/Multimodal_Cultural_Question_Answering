@@ -1,0 +1,7 @@
+# CPU-only dependencies for the local MMCultureQA v0.2 annotation workspace.
+# Keep GPU inference dependencies separate (see repository requirements.txt).
+streamlit>=1.37,<2
+pyarrow>=18
+jsonschema>=4.18
+Pillow>=10
+pypdf>=4

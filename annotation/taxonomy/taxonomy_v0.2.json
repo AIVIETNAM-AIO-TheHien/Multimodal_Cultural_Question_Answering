@@ -1,0 +1,146 @@
+{
+  "version": "0.2",
+  "status": "provisional",
+  "scope": [
+    "train",
+    "dev"
+  ],
+  "axes": {
+    "domains": {
+      "food_beverage": {
+        "label": "Food and beverage",
+        "subcategories": {
+          "dish_beverage": "Dish or beverage",
+          "ingredients_preparation": "Ingredients or preparation",
+          "utensils_serving": "Utensils or serving",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "clothing": {
+        "label": "Clothing",
+        "subcategories": {
+          "garments_headwear": "Garments or headwear",
+          "jewelry_accessories": "Jewelry or accessories",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "architecture": {
+        "label": "Architecture",
+        "subcategories": {
+          "building_landmark": "Building or landmark",
+          "features_materials": "Features or materials",
+          "urban_infrastructure": "Urban space or infrastructure",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "religion_rituals": {
+        "label": "Religion and rituals",
+        "subcategories": {
+          "ritual_festival": "Ritual or festival",
+          "sacred_objects_symbols": "Sacred objects or symbols",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "arts_crafts": {
+        "label": "Arts and crafts",
+        "subcategories": {
+          "fine_art_heritage": "Fine art or heritage artwork",
+          "crafts_materials": "Crafts or crafted materials",
+          "performance": "Performance",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "everyday_life": {
+        "label": "Everyday life",
+        "subcategories": {
+          "transport_commerce": "Transport or commerce",
+          "sports_public_events": "Sports or public events",
+          "daily_life_landscape": "Daily life or landscape",
+          "unknown": "Unknown subcategory"
+        }
+      },
+      "other_or_unknown": {
+        "label": "Other or unknown",
+        "subcategories": {
+          "out_of_scope": "Out of scope",
+          "unknown": "Unknown subject"
+        }
+      }
+    },
+    "intents": {
+      "identification": "Identification",
+      "description": "Description",
+      "location": "Location",
+      "explanation": "Explanation",
+      "comparison": "Comparison",
+      "other": "Other"
+    },
+    "skills": {
+      "visual_perception": "Visual perception",
+      "entity_recognition": "Entity recognition",
+      "cultural_historical_geographical_knowledge": "Cultural, historical or geographical knowledge",
+      "reasoning": "Reasoning"
+    },
+    "evidence": {
+      "direct_visual": "Direct visual evidence",
+      "readable_text": "Readable text / OCR",
+      "question_provided": "Question-provided evidence",
+      "external_knowledge": "External knowledge",
+      "insufficient_or_conflicting": "Insufficient or conflicting evidence"
+    },
+    "country_sources": {
+      "question": "Explicit attribution in the question",
+      "readable_text": "Explicit attribution in readable image text",
+      "diagnostic_visual": "Diagnostic visible cue, such as an unambiguous flag",
+      "named_entity": "Unambiguous named entity with a specific country link",
+      "none": "No supported attribution"
+    },
+    "image_types": {
+      "photo": "Photograph",
+      "archival_image": "Archival image or scan",
+      "document_or_graphic": "Document, illustration, map or graphic",
+      "composite": "Composite or collage",
+      "unknown": "Unknown image type"
+    },
+    "image_flags": {
+      "small_or_unreadable_text": "Small or unreadable potentially relevant text",
+      "watermark": "Watermark",
+      "low_quality": "Image quality impedes verification"
+    },
+    "answer_types": {
+      "name": "Name or category",
+      "list": "List",
+      "attribute": "Attribute or short description",
+      "number": "Number",
+      "explanation": "Explanation",
+      "mixed": "Multiple answer forms",
+      "other": "Other identifiable answer form",
+      "unknown": "Answer form unclear"
+    },
+    "answerability": {
+      "answerable": "All essential asks can be answered from image and question",
+      "partially_answerable": "Only some essential asks can be answered from image and question",
+      "requires_external_knowledge": "No essential ask is grounded and each can be resolved with identifiable external facts",
+      "unanswerable": "No essential ask has sufficient, identifiable support",
+      "unknown": "Answerability cannot be determined"
+    },
+    "reference_uncertainty": {
+      "none_observed": "No uncertainty observed during review",
+      "hedged_or_ambiguous": "Hedged, ambiguous or permits multiple interpretations",
+      "unsupported_detail": "Contains at least one unsupported or externally unverified essential detail",
+      "conflicting": "Conflicts with credible evidence",
+      "missing_or_unusable": "Reference is missing or unusable"
+    },
+    "support": {
+      "grounded": "Grounded in the image or question",
+      "external_needed": "Requires external corroboration",
+      "unsupported": "Insufficient support",
+      "conflicting": "Conflicts with credible evidence"
+    }
+  },
+  "legacy_knowledge_mapping": {
+    "Cultural knowledge": "cultural_historical_geographical_knowledge",
+    "Historical knowledge": "cultural_historical_geographical_knowledge",
+    "Geographical knowledge": "cultural_historical_geographical_knowledge"
+  }
+}

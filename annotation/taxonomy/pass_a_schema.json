@@ -1,0 +1,510 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MMCultureQA annotation Pass A",
+  "type": "object",
+  "properties": {
+    "sample_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "taxonomy_version": {
+      "const": "0.2"
+    },
+    "pass": {
+      "const": "A"
+    },
+    "domain": {
+      "enum": [
+        "food_beverage",
+        "clothing",
+        "architecture",
+        "religion_rituals",
+        "arts_crafts",
+        "everyday_life",
+        "other_or_unknown"
+      ]
+    },
+    "subcategory": {
+      "type": "string"
+    },
+    "intent_primary": {
+      "enum": [
+        "identification",
+        "description",
+        "location",
+        "explanation",
+        "comparison",
+        "other"
+      ]
+    },
+    "intent_secondary": {
+      "anyOf": [
+        {
+          "enum": [
+            "identification",
+            "description",
+            "location",
+            "explanation",
+            "comparison",
+            "other"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "compound": {
+      "type": "boolean"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "visual_perception",
+          "entity_recognition",
+          "cultural_historical_geographical_knowledge",
+          "reasoning"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 0
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "direct_visual",
+          "readable_text",
+          "question_provided",
+          "external_knowledge",
+          "insufficient_or_conflicting"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "evidence_notes": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "country": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attributed_to": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "enum": [
+            "question",
+            "readable_text",
+            "diagnostic_visual",
+            "named_entity",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "attributed_to",
+        "basis",
+        "source"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "source": {
+            "const": "none"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "name": {
+            "type": "null"
+          },
+          "attributed_to": {
+            "type": "null"
+          },
+          "basis": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "attributed_to": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "basis": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "image_attributes": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "photo",
+            "archival_image",
+            "document_or_graphic",
+            "composite",
+            "unknown"
+          ]
+        },
+        "subject_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "small_or_unreadable_text",
+              "watermark",
+              "low_quality"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "type",
+        "subject_count",
+        "flags"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "sample_id",
+    "taxonomy_version",
+    "pass",
+    "domain",
+    "subcategory",
+    "intent_primary",
+    "intent_secondary",
+    "compound",
+    "skills",
+    "evidence",
+    "evidence_notes",
+    "country",
+    "image_attributes"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "food_beverage"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "dish_beverage",
+              "ingredients_preparation",
+              "utensils_serving",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "clothing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "garments_headwear",
+              "jewelry_accessories",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "architecture"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "building_landmark",
+              "features_materials",
+              "urban_infrastructure",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "religion_rituals"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "ritual_festival",
+              "sacred_objects_symbols",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "arts_crafts"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "fine_art_heritage",
+              "crafts_materials",
+              "performance",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "everyday_life"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "transport_commerce",
+              "sports_public_events",
+              "daily_life_landscape",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "other_or_unknown"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "subcategory": {
+            "enum": [
+              "out_of_scope",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "compound": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "identification"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "identification"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "description"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "description"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "location"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "location"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "explanation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "explanation"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "comparison"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "comparison"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intent_primary": {
+            "const": "other"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "intent_secondary": {
+            "not": {
+              "const": "other"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+name: mmcultureqa
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - pytest
+  - jsonschema>=4.18
+  - nbformat
+  - pyarrow>=18
+  - pillow>=10
+  - pyyaml>=6
+  - filelock>=3.16
+  - huggingface_hub
+  - ipykernel
+  - numpy
+  - matplotlib-base
+  - scipy
+  - scikit-learn
+  - joblib
+  - umap-learn
+  - pytorch
+  - torchvision
+  - transformers
