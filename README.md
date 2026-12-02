@@ -1,62 +1,64 @@
 # Multimodal Cultural Question Answering
 
-SemEval 2027 MMCultureQA · Task 2 Textual Visual QA · English/MENA (qa_mena_en)
+**SemEval 2027 · MMCultureQA · Task 2 Textual Visual QA · English/MENA (`qa_mena_en`)**
 
-The system answers written English questions about images. Phase 1 has public devtest leaderboard scores and saved predictions for seven zero-shot configurations.
+## Contents
 
-## Local Conda setup
+1. [Overview](#1-overview)
+2. [Research roadmap](#2-research-roadmap)
+3. [Repository structure](#3-repository-structure)
+4. [Phase 1 zero-shot benchmarking](#4-phase-1-zero-shot-benchmarking)
+5. [Evaluation and results](#5-evaluation-and-results)
+6. [Getting started](#6-getting-started) · [Dataset](#61-dataset) · [Local Conda setup](#62-local-conda-setup) · [Phase 2 annotation](#63-phase-2-sampling-and-annotation)
+7. [Official resources](#7-official-resources)
 
-Use this Python 3.11 environment for data checks, submission validation, and tests. The Colab notebooks manage GPU inference dependencies separately using [requirements.txt](requirements.txt).
+## 1. Overview
 
-From the repository root in PowerShell, with Conda available:
+This repository develops and evaluates open-weight vision-language models on written English questions about images from the Middle East and North Africa. It contains the Colab benchmark, exploratory data analysis, and a local two-pass annotation workspace.
 
-~~~powershell
-$env:CONDA_PKGS_DIRS = Join-Path (Resolve-Path ..).Path ".phase1-tools/conda-pkgs"
-conda env create --prefix ../.phase1-tools/conda-envs/mmcultureqa --file environment.yml
-$mmcqaEnv = (Resolve-Path ../.phase1-tools/conda-envs/mmcultureqa).Path
-$env:MMCQA_TEST_DATA = (Resolve-Path data/mmcqa).Path
-$testTemp = Join-Path (Resolve-Path ../.phase1-tools).Path ("pytest-conda-" + [guid]::NewGuid().ToString("N"))
-conda run --prefix $mmcqaEnv python -m pytest -q --basetemp $testTemp
-~~~
+## 2. Research roadmap
 
-The environment lives beside the checkout, on drive E on the current machine. For the official checker tests, keep the [organizer checkout](https://github.com/mmcultureqa-semeval27/mmcultureqa) at ../mmcultureqa or set MMCQA_TEST_OFFICIAL.
+| Phase | Status |
+| --- | --- |
+| 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for seven configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
+| 2 · Sampling and human annotation | Two 30-item Train pilot sets and a 240-item Human Audit are frozen locally. The app is ready for Pilot Round 1. |
+| 3–5 · Paired baselines, interventions and confirmation | The roadmap records the proposed experiments, evidence requirements and promotion criteria. |
 
-## Dataset
+See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), and the [research report](output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
 
-The local copy comes from the [pinned organizer release](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/tree/41c0b5b285778c1bbefceb14bacae683fcacfe9b). All three Parquet checksums match the release and all 12,000 rows have a matching JPEG.
+## 3. Repository structure
 
-| Split | Questions | Reference answers |
-| --- | ---: | --- |
-| train | 10,000 | Yes |
-| dev | 1,000 | Yes |
-| devtest (public) | 1,000 | No |
+| Path | Contents |
+| --- | --- |
+| [`notebooks/`](notebooks/) and [`configs/`](configs/) | Colab notebooks for T4, L4 and A100, GPU profiles, and [EDA notebooks](notebooks/eda/) |
+| [`src/`](src/) | Dataset loading, inference, benchmarking, evaluation and EDA |
+| [`annotation/`](annotation/) | Sampler, local Streamlit app, annotation protocol and schemas |
+| [`results/`](results/) | Saved predictions, benchmark scores, [EDA findings](results/eda/README.md), and Git-ignored local annotation outputs |
+| [`tests/`](tests/) | Benchmark, EDA, sampler, validator and app tests |
+| [`docs/`](docs/) | Status, architecture, research decisions and active plans |
 
-The Git-ignored data/mmcqa directory contains:
+## 4. Phase 1 zero-shot benchmarking
 
-- **rows/** — qa_mena_train_en.parquet, qa_mena_dev_en.parquet, and qa_mena_devtest_en.parquet.
-- **images/** — extracted JPEGs. Resolve each row's image path relative to data/mmcqa.
-- **archives/** — the dev and devtest ZIPs moved from the Hugging Face cache.
+Choose the notebook that matches your allocated GPU. The notebooks default to cloning `main`, print the checkout commit, fetch the dataset in Colab, and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
 
-## Phase 1 Colab workflow
-
-Choose the notebook for the allocated GPU: [T4](notebooks/01_zeroshot_T4.ipynb), [L4](notebooks/02_zeroshot_L4.ipynb), or [A100](notebooks/03_zeroshot_A100.ipynb). The notebooks default to the phase1-colab branch and print the checkout commit. They fetch the dataset in Colab and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
+| GPU | Notebook |
+| --- | --- |
+| T4 | [01_zeroshot_T4](notebooks/01_zeroshot_T4.ipynb) |
+| L4 | [02_zeroshot_L4](notebooks/02_zeroshot_L4.ipynb) |
+| A100 | [03_zeroshot_A100](notebooks/03_zeroshot_A100.ipynb) |
 
 | Stage | Items | Purpose |
 | --- | ---: | --- |
-| smoke (default) | 20 labelled dev | Check generation, latency, and VRAM |
-| screening | 200 labelled dev | Compare configurations on the same questions |
-| full-dev | 1,000 labelled dev | Evaluate with the official scorer |
-| devtest | 1,000 public questions | Export predictions for leaderboard scoring |
+| `smoke` (default) | 20 labelled Dev | Check generation, latency and VRAM |
+| `screening` | 200 labelled Dev | Compare configurations on the same questions |
+| `full-dev` | 1,000 labelled Dev | Evaluate with the official scorer |
+| `devtest` | 1,000 public questions | Export predictions for leaderboard scoring |
 
-The dev stages use nested samples shuffled with seed 42. The benchmark uses greedy generation with a 64-token cap and each model's processor and chat template. Set MODELS to choose configurations and PRECISION_OVERRIDES to change precision. Set CU_PER_HOUR and PRIOR_CU to reflect the Colab rate and usage outside the notebook. GPU profiles are in [configs](configs/).
+The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
 
-To check a saved prediction against every public devtest ID:
+## 5. Evaluation and results
 
-~~~powershell
-conda run --prefix $mmcqaEnv python ../mmcultureqa/format_checker/check_format.py --pred results/predictions/prediction_Qwen3.6-27B.json --lang en --ids data/mmcqa/rows/qa_mena_devtest_en.parquet
-~~~
-
-## Recorded public devtest results
+Recorded public Devtest scores, ordered by BERTScore F1. All seven prediction files cover the 1,000 public Devtest IDs. Local `full-dev` scoring uses the separate labelled Dev split. [Score records](results/zeroshot_results.csv) · [Leaderboard](results/leaderboard.csv) · [Saved predictions](results/predictions/)
 
 | Model | GPU | Precision | BERTScore F1 |
 | --- | --- | --- | ---: |
@@ -68,10 +70,58 @@ conda run --prefix $mmcqaEnv python ../mmcultureqa/format_checker/check_format.p
 | InternVL3_5-8B-HF | T4 | INT8 | 0.785399 |
 | Qwen2.5-Omni-3B | T4 | NF4 | 0.741957 |
 
-All seven runs report 100% coverage. These public leaderboard scores use the devtest split. The local full-dev stage evaluates on labelled dev. See [full metrics](results/zeroshot_results.csv), [saved predictions](results/predictions/), and [benchmark source](src/).
+## 6. Getting started
 
-Error analysis, prompt experiments, retrieval, and model adaptation are later phases.
+### 6.1 Dataset
 
-The provisional [annotation v0.2 protocol](annotation/README.md) defines the two-pass workflow and offline validator for English MENA Train and Dev.
+The local copy uses the organizer revision `41c0b5b285778c1bbefceb14bacae683fcacfe9b`. The EDA run checked coverage for all 12,000 image paths. [Pinned dataset release](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/tree/41c0b5b285778c1bbefceb14bacae683fcacfe9b) · [EDA evidence](results/eda/README.md)
 
-[Official task and evaluation](https://mmcultureqa-semeval27.github.io/tasks/) · [Participation guide](https://mmcultureqa-semeval27.github.io/participate/)
+| Split | Questions | Reference answers |
+| --- | ---: | --- |
+| Train | 10,000 | Yes |
+| Dev | 1,000 | Yes |
+| Devtest (public) | 1,000 | No |
+
+Place the extracted images under `data/mmcqa/images/` and the Parquet rows under `data/mmcqa/rows/` as `qa_mena_train_en.parquet`, `qa_mena_dev_en.parquet`, and `qa_mena_devtest_en.parquet`. Resolve each row's image path relative to `data/mmcqa`.
+
+### 6.2 Local Conda setup
+
+Use the Python 3.11 Conda environment for local checks and the full test suite. Colab uses a separate dependency list for inference. [Conda environment](environment.yml) · [Colab dependencies](requirements.txt)
+
+Run from the repository root in PowerShell with Conda available.
+
+```powershell
+$env:CONDA_PKGS_DIRS = Join-Path (Resolve-Path ..).Path ".phase1-tools/conda-pkgs"
+conda env create --prefix ../.phase1-tools/conda-envs/mmcultureqa --file environment.yml
+$mmcqaEnv = (Resolve-Path ../.phase1-tools/conda-envs/mmcultureqa).Path
+$env:MMCQA_TEST_DATA = (Resolve-Path data/mmcqa).Path
+$testTemp = Join-Path (Resolve-Path ../.phase1-tools).Path ("pytest-conda-" + [guid]::NewGuid().ToString("N"))
+conda run --prefix $mmcqaEnv python -m pip install -r annotation/requirements.txt
+conda run --prefix $mmcqaEnv python -m pytest -q --basetemp $testTemp
+```
+
+For the checker tests, keep the organizer checkout at `../mmcultureqa` or set `MMCQA_TEST_OFFICIAL`. To check a saved prediction against every public Devtest ID with the sibling checkout, run the command below. [Organizer repository](https://github.com/mmcultureqa-semeval27/mmcultureqa)
+
+```powershell
+conda run --prefix $mmcqaEnv python ../mmcultureqa/format_checker/check_format.py --pred results/predictions/prediction_Qwen3.6-27B.json --lang en --ids data/mmcqa/rows/qa_mena_devtest_en.parquet
+```
+
+### 6.3 Phase 2 sampling and annotation
+
+Use a Python 3.11 environment with the local Train and Dev files. To generate the manifests on a new checkout, first put the existing EDA artifacts in `results/eda/`. The sampler and app run on CPU. [EDA inputs](results/eda/README.md) · [Annotation runbook](annotation/README.md)
+
+```powershell
+python -m pip install -r annotation/requirements.txt
+python -m annotation.sampling
+python -m annotation.sampling --verify
+python -m streamlit run annotation/app.py --server.address 127.0.0.1
+```
+
+Open the local URL and choose **Pilot Round 1**. Complete blind Pass A and lock it before reading the reference in Pass B. After completing both pilot rounds, review the feedback and confirm the protocol before opening Human Audit. The runbook documents resume, stored progress and paired exports. [Pilot workflow](annotation/README.md#3-pilot-and-audit-workflow)
+
+## 7. Official resources
+
+- [Task and evaluation](https://mmcultureqa-semeval27.github.io/tasks/)
+- [Participation guide](https://mmcultureqa-semeval27.github.io/participate/)
+- [Organizer repository](https://github.com/mmcultureqa-semeval27/mmcultureqa)
+- [Dataset repository](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27)
