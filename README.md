@@ -1,6 +1,12 @@
 # Multimodal Cultural Question Answering
 
-**SemEval 2027 · MMCultureQA · Task 2 Textual Visual QA · English/MENA (`qa_mena_en`)**
+**SemEval 2027 | MMCultureQA | Task 2 — English Track**
+
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![Hugging Face](https://img.shields.io/badge/Hugging%20Face-FFD21E)
+![Google Colab](https://img.shields.io/badge/Google%20Colab-F9AB00?logo=googlecolab&logoColor=white)
+![Status](https://img.shields.io/badge/Status-In%20Development-blue)
 
 ## Contents
 
@@ -14,7 +20,7 @@
 
 ## 1. Overview
 
-This repository develops and evaluates open-weight vision-language models on written English questions about images from the Middle East and North Africa. It contains the Colab benchmark, exploratory data analysis, and a local two-pass annotation workspace.
+This repository develops and evaluates open-weight vision-language models on written English questions about images from the Middle East and North Africa (`qa_mena_en`). It contains the Colab benchmark, exploratory data analysis, and a local two-pass annotation workspace.
 
 ## 2. Research roadmap
 
