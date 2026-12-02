@@ -33,14 +33,122 @@ older EDA worksheet, draft taxonomy and exploratory labels use v0.1.
 ## Validate locally
 
 Use the [repository Conda environment](../environment.yml) from the repo
-root. An existing environment can install `jsonschema>=4.18` separately.
+root, or install the CPU-only annotation dependencies in a dedicated Python
+environment without modifying GPU packages:
+
+```sh
+python -m pip install -r annotation/requirements.txt
+```
+
+Validate schemas, exported JSON/JSONL records, and the annotation test suite:
 
 ```sh
 python -m annotation.validator --check-schemas
 python -m annotation.validator --pass a work/pass_a.json
 python -m annotation.validator --pass b work/pass_b.jsonl
-python -m pytest -q tests/test_annotation_validator.py
+python -m pytest -q tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py
 ```
+
+## Local annotation app (two-pass workspace)
+
+The local Streamlit workspace (`annotation/app.py` and `annotation/store.py`)
+operates on the Git-ignored frozen manifest directory
+(`results/annotation/sampling_v0.2`) produced by Task 1 (`annotation/sampling.py`)
+containing `audit.jsonl`, `pilot_round_1.jsonl`, `pilot_round_2.jsonl`,
+`exclusion_provenance.json`, and `freeze_metadata.json` (300 unique labeled
+`train`/`dev` IDs; `devtest` is excluded), paired with local dataset files under
+`data/mmcqa/rows/qa_mena_{train,dev}_en.parquet` and `data/mmcqa/images/`.
+
+### Task 1 sample design and frozen manifests
+
+- **Stratification and allocation:** 8 strata crossing the 4 Train-fit visual
+  clusters (`cluster_0`–`cluster_3`) with EDA image quality risk (`clear` vs.
+  `flagged` across the 6 EDA quality flags), using a `min(2, N_h)` floor per
+  stratum plus Hamilton largest-remainder allocation with iterative capacity
+  capping (seed `20261201`).
+- **Exclusions and near-duplicate separation:** Prior exposed Train/Dev IDs and
+  their exact-SHA-256 / perceptual-hash (`pHash <= 6` Hamming distance)
+  connected-component groups are excluded before sampling. **Devtest is
+  excluded** (never read or sampled).
+- **Targets and verified freeze:** Generates **240 Independent Audit** items
+  (**192 Train, 48 Dev**) and **60 Train Pilot** items (**30 Pilot Round 1 +
+  30 Pilot Round 2**, drawn from Train after excluding exposed and audit
+  groups). The default freeze at `results/annotation/sampling_v0.2` was
+  generated and verified with `python -m annotation.sampling` and `--verify`
+  against pinned dataset revision `41c0b5…` (eligible frame: **9,754 Train +
+  969 Dev**; **277 excluded**).
+- **Locked manifest files (`results/annotation/sampling_v0.2/`):**
+  `audit.jsonl`, `pilot_round_1.jsonl`, `pilot_round_2.jsonl`,
+  `exclusion_provenance.json`, and `freeze_metadata.json`.
+- **Probability scope:** Inclusion probabilities and design weights estimate
+  only the **eligible unexposed Train/Dev frame** (excluding prior-exposed and
+  near-duplicate-linked items, and excluding Devtest). Pilot Round 1 and Pilot
+  Round 2 probabilities are **conditional** on the remaining Train pool after
+  excluding exposed and audit groups.
+
+1. **Generate and verify frozen manifests** (Task 1 sampler CLI; defaults to
+   `results/annotation/sampling_v0.2`):
+
+   ```sh
+   python -m annotation.sampling
+   python -m annotation.sampling --verify
+   ```
+
+2. **Launch the local annotation app** (loopback only):
+
+   ```sh
+   python -m streamlit run annotation/app.py --server.address 127.0.0.1
+   ```
+
+   Optional path arguments may be passed after `--` (shown with their defaults):
+
+   ```sh
+   python -m streamlit run annotation/app.py --server.address 127.0.0.1 -- \
+     --manifest-dir results/annotation/sampling_v0.2 \
+     --data-dir data/mmcqa \
+     --db-path results/annotation/runtime/annotation.sqlite3 \
+     --export-dir results/annotation/exports
+   ```
+
+   Pass `--allow-archived-protocol` (or choose the UI recovery action) to reopen
+   an existing SQLite database using the exact archived protocol bytes stored in
+   the database if on-disk protocol files later change.
+
+3. **Workflow, blindness, and audit gate**:
+
+   - Start in **Pilot Round 1** and **Pilot Round 2** (`pilot_round_1`,
+     `pilot_round_2`). **Human Audit** (`audit`) is visible in the batch
+     selector, but audit annotation remains blocked at both the UI and SQLite
+     store layers until both pilot rounds are 100% completed and an explicit
+     reviewer protocol freeze is persisted.
+   - **Pass A** reads only the Arrow column projection `("id", "image", "question")`
+     via `prepare_input("a", row)` and never invokes the reference loader or
+     retains manifest risk strata or model labels in session state or widgets.
+     The Pass A codebook pane displays only sections preceding *Reference claims
+     and answerability* alongside the vetted synthetic Pass A example below.
+   - Locking **Pass A** validates against `pass_a_schema.json` and makes the
+     Pass A record durably immutable in SQLite. Only after that lock can
+     **Pass B** read the selected sample's reference answer.
+   - Use the independent per-sample feedback panel to log pilot calibration notes
+     without altering the schema-validated Pass A or Pass B JSON records.
+
+### Timing, concurrency, and export caveats
+
+- **Active elapsed timing:** Per-pass `elapsed_seconds` estimates the time a
+  draft is open in a connected session. The app checks in every 15 seconds and
+  caps individual intervals at 60 seconds. This measure can include idle time
+  with the connected tab open.
+- **Single-tab editing & CAS protection:** Avoid editing the same sample in
+  multiple browser tabs simultaneously. Every SQLite save and stage transition
+  checks a compare-and-swap (CAS) version token. A stale write preserves the
+  database record, keeps the unsaved widget input, and offers reload or retry.
+- **Single-snapshot paired exports:** Exports read from a single SQLite
+  transaction, include only completed `(Pass A, Pass B)` pairs with identical
+  ordered `sample_id`s and zero duplicates, and validate every record against
+  its bound schema before download. Download the paired ZIP (`pass_a.jsonl`,
+  `pass_b.jsonl`, `feedback.jsonl`, `export_manifest.json`) or the matching
+  individual JSONLs from the same prepared snapshot, then verify exported
+  files with `python -m annotation.validator --pass a/b`.
 
 Provide one object in a `.json` file or one object per nonblank line in a
 `.jsonl` file. Each record carries `sample_id`, `taxonomy_version` equal to `"0.2"`
