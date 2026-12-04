@@ -52,6 +52,7 @@ Choose the notebook that matches your allocated GPU. The notebooks default to cl
 | T4 | [01_zeroshot_T4](notebooks/01_zeroshot_T4.ipynb) |
 | L4 | [02_zeroshot_L4](notebooks/02_zeroshot_L4.ipynb) |
 | A100 | [03_zeroshot_A100](notebooks/03_zeroshot_A100.ipynb) |
+| L4 (extended) | [04_zeroshot_L4_extended](notebooks/04_zeroshot_L4_extended.ipynb) |
 
 | Stage | Items | Purpose |
 | --- | ---: | --- |
@@ -60,7 +61,7 @@ Choose the notebook that matches your allocated GPU. The notebooks default to cl
 | `full-dev` | 1,000 labelled Dev | Evaluate with the official scorer |
 | `devtest` | 1,000 public questions | Export predictions for leaderboard scoring |
 
-The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
+The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template with the shared user text `f"{question}\n{PROMPT}"` (historical `Qwen2.5-Omni-3B` additionally prepends its native `OMNI_SYSTEM` system prompt). `04_zeroshot_L4_extended.ipynb` uses [l4_extended.yaml](configs/l4_extended.yaml) (Gemma 4 E4B BF16, Ministral 3 8B NF4 with empty system role, and Phi-4-multimodal BF16 in an isolated `phi4mm` worker, plus explicit-only Ministral 3 3B fallback), requires an explicit published `REPO_REF` or uploaded local branch archive instead of silently cloning `main`, and blocks `devtest` until matching-protocol `smoke` passes. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
 
 ## 5. Evaluation and results
 

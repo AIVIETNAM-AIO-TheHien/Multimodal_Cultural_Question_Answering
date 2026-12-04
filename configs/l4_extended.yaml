@@ -1,0 +1,25 @@
+gpu: L4
+require_smoke_for_devtest: true
+models:
+  - id: google/gemma-4-E4B-it
+    revision: 4ecc2ba63bcac23ba4a767fc87025b1450f84c9c
+    family: gemma
+    parameter_billions: 8.0
+    precision: bf16
+  - id: mistralai/Ministral-3-8B-Instruct-2512-BF16
+    revision: fb3313d27dd71163eb24636a1845883489b542f2
+    family: ministral
+    parameter_billions: 8.9
+    precision: nf4
+  - id: microsoft/Phi-4-multimodal-instruct
+    revision: 93f923e1a7727d1c4f446756212d9d3e8fcc5d81
+    family: phi4mm
+    parameter_billions: 5.57
+    precision: bf16
+    worker_env: phi4mm
+  - id: mistralai/Ministral-3-3B-Instruct-2512-BF16
+    revision: ef287ce8b4b5f858eaf679e9d6402265beb8624f
+    family: ministral
+    parameter_billions: 3.8
+    precision: bf16
+    explicit_only: true
