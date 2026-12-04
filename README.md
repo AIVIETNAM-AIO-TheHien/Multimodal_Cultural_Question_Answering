@@ -45,7 +45,7 @@ See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), a
 
 ## 4. Phase 1 zero-shot benchmarking
 
-Choose the notebook that matches your allocated GPU. The notebooks default to cloning `main`, print the checkout commit, fetch the dataset in Colab, and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
+Choose the notebook that matches your allocated GPU. Notebooks 01–03 default to cloning `main`, while `04_zeroshot_L4_extended.ipynb` defaults to cloning `EDA` (requiring the cloned branch to include the extended L4 benchmark files); all notebooks print the checkout commit, fetch the dataset in Colab, and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
 
 | GPU | Notebook |
 | --- | --- |
@@ -61,7 +61,7 @@ Choose the notebook that matches your allocated GPU. The notebooks default to cl
 | `full-dev` | 1,000 labelled Dev | Evaluate with the official scorer |
 | `devtest` | 1,000 public questions | Export predictions for leaderboard scoring |
 
-The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template with the shared user text `f"{question}\n{PROMPT}"` (historical `Qwen2.5-Omni-3B` additionally prepends its native `OMNI_SYSTEM` system prompt). `04_zeroshot_L4_extended.ipynb` uses [l4_extended.yaml](configs/l4_extended.yaml) (Gemma 4 E4B BF16, Ministral 3 8B NF4 with empty system role, and Phi-4-multimodal BF16 in an isolated `phi4mm` worker, plus explicit-only Ministral 3 3B fallback), requires an explicit published `REPO_REF` or uploaded local branch archive instead of silently cloning `main`, and blocks `devtest` until matching-protocol `smoke` passes. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
+The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template with the shared user text `f"{question}\n{PROMPT}"` (historical `Qwen2.5-Omni-3B` additionally prepends its native `OMNI_SYSTEM` system prompt). `04_zeroshot_L4_extended.ipynb` uses [l4_extended.yaml](configs/l4_extended.yaml) (Gemma 4 E4B BF16, Ministral 3 8B NF4 with empty system role, and Phi-4-multimodal BF16 in an isolated `phi4mm` worker, plus explicit-only Ministral 3 3B fallback), clones `REPO_BRANCH = "EDA"` in a clean Colab runtime (requiring branches to include the extended L4 feature), and blocks `devtest` until matching-protocol `smoke` passes. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
 
 ## 5. Evaluation and results
 

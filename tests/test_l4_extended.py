@@ -60,16 +60,18 @@ def test_l4_extended_notebook_schema_and_source_guards():
     assert 'CONFIG_NAME = "l4_extended.yaml"' in code[0]
     assert 'STAGE = "smoke"' in code[0]
     assert "MODELS = None" in code[0]
-    assert 'SOURCE_MODE = "git"' in code[0]
-    assert 'REPO_REF = ""' in code[0]
+    assert 'REPO_BRANCH = "EDA"' in code[0]
     assert 'REPO_BRANCH = "main"' not in code[0]
-    assert "_extract_source_zip" in code[1]
-    assert "files.upload()" in code[1]
+    for removed in ("SOURCE_MODE", "REPO_REF", "EXPECTED_COMMIT", "SOURCE_ARCHIVE"):
+        assert removed not in code[0]
+    assert '"--depth", "1", "--branch", REPO_BRANCH' in code[1]
+    assert "files.upload" not in code[1]
+    assert "ZipFile" not in code[1]
     assert "setup_worker_env(" in code[1]
     assert "run_benchmark(" in code[-1]
     assert "download=files.download" in code[-1]
     assert "worker_pythons=WORKER_PYTHONS" in code[-1]
-    assert "require_smoke_for_devtest=True" in code[-1]
+    assert "require_smoke_for_devtest" not in code[-1]
 
 
 def test_l4_extended_profile_order_revisions_and_explicit_fallback():
