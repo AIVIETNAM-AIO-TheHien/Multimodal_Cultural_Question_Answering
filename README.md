@@ -27,7 +27,7 @@ This repository develops and evaluates open-weight vision-language models on wri
 | Phase | Status |
 | --- | --- |
 | 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for seven configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
-| 2 · Sampling and human annotation | Two 30-item Train pilot sets and a 240-item Human Audit are frozen locally. The app is ready for Pilot Round 1. |
+| 2 · Annotation and Dev error analysis | Two 30-item Train pilots and the 240-item audit have frozen manifests. Model comparison is planned for the audit. Bulk labeling of the 1,000-item Dev split depends on selecting one model that meets the audit gates. |
 | 3–5 · Paired baselines, interventions and confirmation | The roadmap records the proposed experiments, evidence requirements and promotion criteria. |
 
 See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), and the [research report](output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
@@ -115,11 +115,10 @@ conda run --prefix $mmcqaEnv python ../mmcultureqa/format_checker/check_format.p
 
 ### 6.3 Phase 2 sampling and annotation
 
-Use a Python 3.11 environment with the local Train and Dev files. To generate the manifests on a new checkout, first put the existing EDA artifacts in `results/eda/`. The sampler and app run on CPU. [EDA inputs](results/eda/README.md) · [Annotation runbook](annotation/README.md)
+Use a Python 3.11 environment with the local Train and Dev files. Verify the existing frozen manifests before opening the app. The sampler and app run on CPU. [EDA inputs](results/eda/README.md) · [Annotation runbook](annotation/README.md)
 
 ```powershell
 python -m pip install -r annotation/requirements.txt
-python -m annotation.sampling
 python -m annotation.sampling --verify
 python -m streamlit run annotation/app.py --server.address 127.0.0.1
 ```

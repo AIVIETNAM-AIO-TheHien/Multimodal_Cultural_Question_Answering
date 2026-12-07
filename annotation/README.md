@@ -1,7 +1,10 @@
 # MMCultureQA annotation v0.2
 
-This provisional protocol covers the English MENA Train (10,000) and Dev
-(1,000) splits. It follows §§4–6 of the
+This provisional protocol covers `qa_mena_en` in SemEval-2027 Task 6, Task 2
+(Textual Visual QA). Use Train for protocol calibration and its portion of the
+independent audit. Use the 1,000-item labeled Dev split, which has official
+reference answers, for bulk labeling and error analysis after the audit. Devtest
+is outside this annotation protocol. The protocol follows §§4–6 of the
 [research report](../output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
 The protocol uses the [EDA review](../results/eda/README.md) as design input. The
 older EDA worksheet, draft taxonomy and exploratory labels use v0.1.
@@ -23,14 +26,13 @@ needs the existing EDA outputs under `results/eda/`. [Dataset layout](../README.
 
 ```sh
 python -m pip install -r annotation/requirements.txt
-python -m annotation.sampling
 python -m annotation.sampling --verify
 python -m streamlit run annotation/app.py --server.address 127.0.0.1
 ```
 
-If the frozen manifests are already present, run the verification command
-before launch. Open the URL printed by Streamlit and choose **Pilot Round 1**.
-The sampler and app run on CPU.
+Use the existing frozen manifests for this study and verify them before launch.
+Open the URL printed by Streamlit and choose **Pilot Round 1**. The sampler and
+app run on CPU.
 
 ### 1.1 Local paths and options
 
@@ -100,6 +102,54 @@ For a Python workflow, use the matching prompt and prepare the source row with
 “Reference claims and answerability”. Resolve the image path with
 `src.eda.common.validate_safe_image_path`, attach the trusted `sample_id` to
 each saved record, and join the two pass files by `sample_id`. [Taxonomy registry](taxonomy/taxonomy_v0.2.json) · [Codebook](taxonomy/codebook_v0.2.md) · [Pass A prompt](prompts/pass_a_prompt.txt) · [Pass B prompt](prompts/pass_b_prompt.txt)
+
+### 3.1 Model calibration and audit
+
+Compare these open-weight image models through DeepInfra.
+
+| Model ID | Total parameters | Active parameters |
+| --- | ---: | ---: |
+| `XiaomiMiMo/MiMo-V2.6-Flash` | 309B | 15B |
+| `Qwen/Qwen3.5-397B-A17B` | 397B | 17B |
+
+These candidates apply to annotation. Qwen3.6-27B remains a QA baseline, and
+the paired Train experiment retains its existing configuration.
+
+1. Keep both existing 30-item Train pilots. The human labels independently
+   before viewing any model suggestions. For calibration, run both candidates
+   on the same already-human-labeled Train IDs as needed. Use pilot disagreements
+   to clarify the codebook. Obtain approval before changing the taxonomy or
+   schema, then freeze the taxonomy, prompts and schema before the audit.
+2. Use the same 192 Train and 48 Dev audit IDs and the same frozen protocol for
+   both candidates. Keep model suggestions hidden from the human auditor. Score
+   each model against the human labels. Use the audit only for evaluation and
+   model selection. Any later protocol revision needs a fresh independent audit
+   before its scores can support qualification.
+3. Report schema-valid counts and rates for both passes, domain accuracy,
+   subcategory macro-F1, and accepted country-label precision with coverage.
+   Show the relevant numerators and denominators, including audit items
+   attempted, country labels emitted and country labels accepted as correct.
+   Report actual billed token counts and cost, request latency, and the
+   uncertainty called for in the [research roadmap](../docs/ROADMAP.md).
+   Apply the roadmap's existing thresholds to each model. If neither qualifies,
+   stop before bulk annotation and report the blocker.
+
+For every model run, Pass A receives only the image and question as sample inputs.
+Pass B may additionally receive the official reference answer. Keep all Pass A
+requests free of reference content.
+
+### 3.2 Single-model bulk Dev and error analysis
+
+- After the audit, recommend one qualifying model and require its explicit
+  model ID when launching bulk annotation for all 1,000 Dev items. The bulk
+  run uses that model alone for both passes. The other candidate has no bulk
+  role as an ensemble member, judge, fallback or reranker.
+- Store bulk machine labels separately from human/audit labels and the official
+  reference answers. The 48 Dev audit IDs also occur in bulk Dev. Their audit
+  predictions remain audit artifacts.
+- Scope findings to Dev error analysis. When evaluating QA answers, exclude the
+  model that generated the answers from judging them. If Dev is later used for
+  tuning, reserve a separate held-out subset for confirmation.
 
 ### Offline machine runner
 
