@@ -101,6 +101,35 @@ For a Python workflow, use the matching prompt and prepare the source row with
 `src.eda.common.validate_safe_image_path`, attach the trusted `sample_id` to
 each saved record, and join the two pass files by `sample_id`. [Taxonomy registry](taxonomy/taxonomy_v0.2.json) · [Codebook](taxonomy/codebook_v0.2.md) · [Pass A prompt](prompts/pass_a_prompt.txt) · [Pass B prompt](prompts/pass_b_prompt.txt)
 
+### Offline machine runner
+
+Run these commands from the repo root in the annotation Python environment.
+The demo creates one synthetic Train item and one synthetic Dev item and uses
+a local fake client. It requires no network or API key.
+
+```sh
+python -m annotation.runner --mode audit --demo --dry-run --output-dir results/annotation/machine/demo
+python -m annotation.runner --mode audit --demo --output-dir results/annotation/machine/demo
+python -m pytest -q tests/test_annotation_runner.py
+```
+
+Dry-run prints the planned IDs and models with zero requests and no output
+files. The demo saves four validated pairs under `synthetic/audit/` in the
+requested output directory. Repeating the command skips those pairs.
+An invalid response produces a diagnostic and exit code 1. A valid Pass A
+can be reused when retrying Pass B. The run metadata records the protocol
+fingerprint and selected IDs. Records are grouped by model and split, keyed
+by the SHA-256 of the sample ID. The runner never opens the human SQLite store.
+
+For a single-model demo, use `--mode bulk --demo --split dev --model MODEL_ID`
+with either `XiaomiMiMo/MiMo-V2.6-Flash` or `Qwen/Qwen3.5-397B-A17B`
+and an explicit `--output-dir`.
+That model ID only configures the fake client run. To inspect local dataset IDs,
+omit `--demo` and include `--dry-run`. Audit uses the verified frozen audit
+manifest, and bulk lists all 1,000 labeled Dev IDs. Devtest is rejected.
+Live model image input, response format, billed tokens and latency still need
+an approved smoke test.
+
 ## 4. Progress and exports
 
 - SQLite stores drafts, revision history and pilot feedback. Use the queue or
