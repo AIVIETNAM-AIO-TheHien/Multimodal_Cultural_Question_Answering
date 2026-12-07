@@ -26,7 +26,7 @@ This repository develops and evaluates open-weight vision-language models on wri
 
 | Phase | Status |
 | --- | --- |
-| 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for seven configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
+| 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for ten configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
 | 2 · Annotation and Dev error analysis | Two 30-item Train pilots and the 240-item audit have frozen manifests. Model comparison is planned for the audit. Bulk labeling of the 1,000-item Dev split depends on selecting one model that meets the audit gates. |
 | 3–5 · Paired baselines, interventions and confirmation | The roadmap records the proposed experiments, evidence requirements and promotion criteria. |
 
@@ -65,7 +65,7 @@ The Dev stages use nested samples shuffled with seed 42. Generation is greedy wi
 
 ## 5. Evaluation and results
 
-Recorded public Devtest scores, ordered by BERTScore F1. All seven prediction files cover the 1,000 public Devtest IDs. Local `full-dev` scoring uses the separate labelled Dev split. [Score records](results/zeroshot_results.csv) · [Leaderboard](results/leaderboard.csv) · [Saved predictions](results/predictions/)
+Recorded public Devtest scores, ordered by BERTScore F1. All ten prediction files cover the 1,000 public Devtest IDs. Local `full-dev` scoring uses the separate labelled Dev split. [Score records](results/zeroshot_results.csv) · [Leaderboard](results/leaderboard.csv) · [Saved predictions](results/predictions/)
 
 | Model | GPU | Precision | BERTScore F1 |
 | --- | --- | --- | ---: |
@@ -74,8 +74,11 @@ Recorded public Devtest scores, ordered by BERTScore F1. All seven prediction fi
 | Qwen3-VL-8B-Instruct | T4 | NF4 | 0.820864 |
 | Qwen3-VL-4B-Instruct | T4 | NF4 | 0.820047 |
 | Qwen3.5-9B | T4 | NF4 | 0.818256 |
+| Ministral-3-8B-Instruct-2512-BF16 | L4 | NF4 | 0.810673 |
+| gemma-4-E4B-it | L4 | BF16 | 0.803794 |
 | InternVL3_5-8B-HF | T4 | INT8 | 0.785399 |
 | Qwen2.5-Omni-3B | T4 | NF4 | 0.741957 |
+| Phi-4-multimodal-instruct | L4 | BF16 | 0.691135 |
 
 ## 6. Getting started
 

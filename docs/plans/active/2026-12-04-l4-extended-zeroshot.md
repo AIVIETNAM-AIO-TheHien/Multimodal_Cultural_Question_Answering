@@ -34,13 +34,14 @@
 | 3. Colab notebook | Use the L4 notebook's `git clone --depth 1` bootstrap with `REPO_BRANCH = "EDA"`, shared runner, and a separate Phi worker. | Notebook schema and code parse, matching `02_zeroshot_L4.ipynb`'s clone/setup/run pattern with `worker_pythons`. | Updated (pending pytest) |
 | 4. Local regression suite | Run `tests/test_phase1.py` and `tests/test_l4_extended.py` in the Python 3.11 Conda environment. | All 17 Phase 1 and extended L4 tests pass. | **Tested locally** |
 | 5. Colab L4 `smoke` run | Run `04_zeroshot_L4_extended.ipynb` with `STAGE = "smoke"` on a Colab L4 GPU for Gemma 4 E4B, Ministral 3 8B NF4, and Phi-4-multimodal BF16. | All three complete 20/20 Dev smoke with non-empty answers, verified VRAM/attention/adapter telemetry in `gpu.json`, and official Dev smoke scores. | Pending (requires Colab L4) |
-| 6. Colab L4 `devtest` export | After matching-protocol `smoke` passes, run `STAGE = "devtest"` on Colab L4 for verified models. | Official 1,000-ID checker passes, validated prediction JSONs download and persist to Drive with no public Devtest scores saved. | Pending (requires Colab L4) |
+| 6. Colab L4 `devtest` export | After matching-protocol `smoke` passes, run `STAGE = "devtest"` on Colab L4 for verified models. | Official 1,000-ID checker passes, validated prediction JSONs download and persist to Drive with no public Devtest scores saved. | **Recorded and Parquet-verified at `6f8a8b2` (smoke/telemetry unverified)** |
 
 ## Execution notes
 
 - **2026-12-04:** Local verification passed 17 Phase 1 and extended L4 tests using a short `--basetemp` path on Windows. On the same real Dev image, Gemma and both Ministral processors passed with Transformers 5.14.1, and Phi passed with Transformers 4.48.2. The Phi processor emitted `input_mode=1` and nonempty `input_image_embeds`. The model skeleton initialized with eager attention, and the published checkpoint index contained all 256 vision LoRA keys it expected.
-- **Next unchecked step:** Run `STAGE = "smoke"` with the full weights on Colab L4 and record coverage, latency, and peak VRAM before enabling `STAGE = "devtest"`.
+- **2026-12-07 (at `6f8a8b2`):** Public Devtest scores and prediction files for the three default L4 extended models were recorded in [zeroshot_results.csv](../../../results/zeroshot_results.csv), [leaderboard.csv](../../../results/leaderboard.csv), and [predictions/](../../../results/predictions/): `Ministral-3-8B-Instruct-2512-BF16` (`0.810673`, NF4), `gemma-4-E4B-it` (`0.803794`, BF16), and `Phi-4-multimodal-instruct` (`0.691135`, BF16). Maintainer validation passed for all ten recorded Devtest prediction files against the local devtest Parquet (exact 1,000 unique IDs, nonempty answers tagged `en`, and all six numeric metrics matching between `zeroshot_results.csv` and `leaderboard.csv`). Colab L4 smoke logs, run/code/scorer provenance fields, and GPU timing/VRAM telemetry remain unrecorded in the repository.
+- **Next unchecked step:** Record or verify Colab L4 smoke logs, run/scorer provenance, and GPU timing/VRAM telemetry before closing this plan.
 
 ## Closure
 
-*In progress.* Update after local pytest verification and Colab L4 smoke/devtest runs complete.
+*In progress.* Public Devtest scores and prediction JSONs are recorded and Parquet-verified at `6f8a8b2`. Colab smoke evidence, run/scorer provenance, and GPU telemetry remain open before moving this plan to [completed](../completed/).
