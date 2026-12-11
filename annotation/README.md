@@ -190,6 +190,27 @@ Train and Dev may differ in image sizes, reference lengths and token usage.
 [MiMo API](https://deepinfra.com/XiaomiMiMo/MiMo-V2.6-Flash/api) ·
 [Qwen API](https://deepinfra.com/Qwen/Qwen3.5-397B-A17B/api)
 
+#### Qwen Reasoning Pilot (mock)
+
+Open **Workspace → Qwen Reasoning Pilot** in the annotation app. **Run mock
+smoke** simulates two Pass A requests on one synthetic Train ID. **Run mock
+comparison** simulates 20 requests on 10 fixed synthetic Train IDs. Each button
+runs only its own stage. The app displays the verified checksum and offers
+downloads for the synthetic label snapshot and mock reports.
+
+The simulated OFF and ON payloads share the image, question, existing Pass A
+prompt, strict structural schema and output cap of 2,048 tokens. The local
+validator enforces the full Pass A schema. ON uses a mock-only placeholder.
+The demo compares domain and subcategory by exact match over all planned IDs.
+Mock USD per valid record includes failed attempts and is unavailable when any
+attempt cost is unknown or zero records validate. The reports contain simulated
+telemetry and charges. Neither stage has a live transport.
+
+A future paid smoke needs separate authorization and must verify the exact
+Qwen endpoint accepts an image with strict schema and applies the proposed
+nonzero reasoning level. A paid comparison also needs 10 independently locked
+human Pass A labels, a fixed scoring contract, and separate authorization.
+
 ### 3.2 Single-model bulk Dev and error analysis
 
 - After the audit, recommend one qualifying model and require its explicit

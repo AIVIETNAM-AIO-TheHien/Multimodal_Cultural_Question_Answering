@@ -1632,7 +1632,21 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
 
     config = parse_app_args(argv)
-    view = st.sidebar.radio("Workspace", ("Annotation", "API Cost Pilot"), key="workspace_view")
+    view = st.sidebar.radio(
+        "Workspace", ("Annotation", "API Cost Pilot", "Qwen Reasoning Pilot"), key="workspace_view"
+    )
+    if view == "Qwen Reasoning Pilot":
+        from annotation.reasoning_pilot import render_mock_pilot
+
+        if "time_tracker" in st.session_state:
+            st.session_state["time_tracker"].reset()
+        try:
+            protocol = load_protocol_snapshot(config.taxonomy_dir, config.prompts_dir)
+            render_mock_pilot(protocol)
+        except (AnnotationStoreError, OSError, ValueError) as exc:
+            st.error(f"Qwen Reasoning Pilot blocked: {exc}")
+        return
+
     if view == "API Cost Pilot":
         from annotation.api_cost_pilot import render_pilot
 
