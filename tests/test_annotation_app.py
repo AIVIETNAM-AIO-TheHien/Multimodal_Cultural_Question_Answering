@@ -1106,6 +1106,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(workspace["db_path"]))
     monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(workspace["total"]))
     at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.secrets["fixture_only"] = True
     at.session_state["workspace_view"] = "API Cost Pilot"
     at.run()
     assert not at.exception and not at.error
@@ -1120,8 +1121,8 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     chosen_ids = list(at.dataframe[0].value["sample_id"])
     assert first_ids != chosen_ids
     assert not calls and not refs and not report_dir.exists()
-    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
     if scenario == "legacy":
+        at.secrets["DEEPINFRA_API_KEY"] = "synthetic-key"
         legacy = {"seed": 8, "status": "stopped", "attempt_cap": 20, "pass": "A",
                   "summary": [], "attempts": [{"status": "http_error"}]}
         historical_reports = {}
@@ -1145,6 +1146,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert not at.exception and not at.error and not at.button[0].disabled
         assert not report_dir.exists() and not calls
         return
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
     at.run()
     at.button[0].click().run()
     assert not at.exception and not at.error

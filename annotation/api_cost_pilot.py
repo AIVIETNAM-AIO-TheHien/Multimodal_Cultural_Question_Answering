@@ -18,6 +18,7 @@ import streamlit as st
 from jsonschema import Draft202012Validator
 from PIL import Image
 from requests.adapters import HTTPAdapter
+from streamlit.errors import StreamlitSecretNotFoundError
 
 from annotation.runner import MODELS, _decode_record, _publish_json, _read_json, _validate_record
 from annotation.sampling import DEFAULT_EDA_ROOT
@@ -411,8 +412,15 @@ def run_pilot(dataset, manifest, protocol, seed, api_key, directory, progress):
 
 
 def _api_key():
-    # Streamlit exposes top-level secrets as environment variables at startup.
-    return os.environ.get("DEEPINFRA_API_KEY", "").strip()
+    key = os.environ.get("DEEPINFRA_API_KEY", "").strip()
+    if key:
+        return key
+    # Streamlit may load its configured secrets lazily on the first access.
+    try:
+        key = st.secrets.get("DEEPINFRA_API_KEY")
+    except StreamlitSecretNotFoundError:
+        return ""
+    return key.strip() if isinstance(key, str) else ""
 
 
 def render_pilot(dataset, manifest, protocol):
