@@ -31,7 +31,8 @@ from annotation.store import (
 )
 
 ENDPOINT = "https://api.deepinfra.com/v1/openai/chat/completions"
-REPORT_DIR = DEFAULT_ANNOTATION_ROOT / "api_cost_pilot" / "live-structured"
+REPORT_DIR = DEFAULT_ANNOTATION_ROOT / "api_cost_pilot" / "live-strict-ab"
+CURRENT_RUN_LABEL = "Strict A+B live pilot"
 SPLIT = "train"
 PILOT_BATCHES = ("pilot_round_1", "pilot_round_2")
 SAMPLE_COUNT = 10
@@ -417,16 +418,17 @@ def _api_key():
 def render_pilot(dataset, manifest, protocol):
     st.title("API Cost Pilot")
     st.caption("English–MENA Train · 10 samples per model · DeepInfra · Pass A and B")
-    directory = REPORT_DIR
-    previous = directory.with_name("live")
-    if previous != directory and previous.exists():
-        view = st.radio(
-            "Pilot run", ("Previous live report", "Structured follow-up"),
-            horizontal=True, key="api_pilot_run_view",
-        )
-        if view == "Previous live report":
-            directory = previous
-    if directory.exists():
+    runs = {CURRENT_RUN_LABEL: REPORT_DIR}
+    for label, folder in (("Structured follow-up", "live-structured"), ("Previous live report", "live")):
+        previous = REPORT_DIR.with_name(folder)
+        if previous != REPORT_DIR and previous.is_dir():
+            runs[label] = previous
+    if len(runs) > 1:
+        view = st.radio("Pilot run", tuple(runs), horizontal=True, key="api_pilot_run_view")
+        directory = runs[view]
+    else:
+        directory = REPORT_DIR
+    if directory != REPORT_DIR or directory.exists():
         report_path = directory / "run.json"
         if not report_path.is_file():
             st.info("Live run reserved. Its report is pending.")

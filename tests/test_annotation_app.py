@@ -1122,17 +1122,26 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     assert not calls and not refs and not report_dir.exists()
     monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
     if scenario == "legacy":
-        previous_dir = report_dir.with_name("live")
-        previous_dir.mkdir()
-        previous = previous_dir / "run.json"
         legacy = {"seed": 8, "status": "stopped", "attempt_cap": 20, "pass": "A",
                   "summary": [], "attempts": [{"status": "http_error"}]}
-        previous.write_text(json.dumps(legacy), encoding="utf-8")
+        historical_reports = {}
+        for folder, label, report in (
+            ("live", "Previous live report", legacy),
+            ("live-structured", "Structured follow-up", {**legacy, "seed": 20261211, "attempt_cap": 40}),
+        ):
+            previous = report_dir.with_name(folder) / "run.json"
+            previous.parent.mkdir()
+            previous.write_text(json.dumps(report), encoding="utf-8")
+            historical_reports[label] = (previous, previous.read_bytes(), report["attempt_cap"])
         at.run()
-        assert not at.exception and not at.error and not at.button and not calls
-        assert "1/20 attempts" in at.caption[1].value
-        assert json.loads(previous.read_text(encoding="utf-8")) == legacy
-        at.radio(key="api_pilot_run_view").set_value("Structured follow-up").run()
+        assert not at.exception and not at.error and not at.button[0].disabled
+        assert at.radio(key="api_pilot_run_view").value == pilot.CURRENT_RUN_LABEL
+        for label, (previous, original, attempt_cap) in historical_reports.items():
+            at.radio(key="api_pilot_run_view").set_value(label).run()
+            assert not at.exception and not at.error and not at.button
+            assert f"1/{attempt_cap} attempts" in at.caption[1].value
+            assert previous.read_bytes() == original
+        at.radio(key="api_pilot_run_view").set_value(pilot.CURRENT_RUN_LABEL).run()
         assert not at.exception and not at.error and not at.button[0].disabled
         assert not report_dir.exists() and not calls
         return

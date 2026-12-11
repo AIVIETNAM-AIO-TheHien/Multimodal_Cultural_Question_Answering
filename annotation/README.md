@@ -161,11 +161,10 @@ open-weight inference for this non-commercial research dataset.
 [Participation rules](https://mmcultureqa-semeval27.github.io/participate/) ·
 [Dataset card](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/blob/main/README.md)
 
-The previous report remains under `results/annotation/api_cost_pilot/live/`.
-When it exists, choose **Structured follow-up** to preview the new configuration.
-The follow-up has one reservation under
-`results/annotation/api_cost_pilot/live-structured/`. It defaults to the same
-seed and keeps an existing reservation or report for the follow-up.
+Choose **Strict A+B live pilot** for the current run. It uses the same default
+seed and reserves `results/annotation/api_cost_pilot/live-strict-ab/` when the
+Run button is clicked. **Structured follow-up** and **Previous live report**
+open the saved reports in `live-structured/` and `live/`, respectively.
 The pilot stops on a transport, HTTP or model identity error. Refresh to view saved
 progress and download `run.json` and `attempts.csv`. The JSON records dispatch
 reservations, so an interrupted request may have an unknown outcome or cost.
