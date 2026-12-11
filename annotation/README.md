@@ -138,6 +138,36 @@ For every model run, Pass A receives only the image and question as sample input
 Pass B may additionally receive the official reference answer. Keep all Pass A
 requests free of reference content.
 
+#### API Cost Pilot
+
+Start the [annotation app](#1-quick-start) and choose **API Cost Pilot** under
+**Workspace** in the sidebar. Change the seed to preview 10 unique English–MENA
+Train IDs sampled from Pilot Rounds 1 and 2. Adjust the preview token assumptions
+to estimate the cost for each model. The input assumption includes image tokens.
+
+Set `DEEPINFRA_API_KEY` in the app process environment or in the top level of your
+user-level Streamlit `%USERPROFILE%\.streamlit\secrets.toml` on Windows.
+**Run live pilot · up to 20 paid requests** sends the same 10 images and questions
+to both models using the Pass A prompt, codebook, taxonomy and JSON schema.
+The app verifies the frozen dataset and selected images against the recorded
+Train image hashes before it sends any requests. The organizer allows hosted
+open-weight inference for this non-commercial research dataset.
+[Participation rules](https://mmcultureqa-semeval27.github.io/participate/) ·
+[Dataset card](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/blob/main/README.md)
+
+The one-time run is reserved on disk under `results/annotation/api_cost_pilot/live/`.
+It stops on a transport, HTTP or model identity error. Refresh to view saved
+progress and download `run.json` and `attempts.csv`. The JSON records dispatch
+reservations, so an interrupted request may have an unknown outcome or cost.
+Each request uses at most 1,024 output tokens with the provider's default
+reasoning behavior. The cost report uses DeepInfra's `usage.estimated_cost`
+when available, or standard list rates checked on 2026-12-11. If the cache count
+is unavailable, the list-rate estimate assumes a cache miss. The projection
+uses one model for 1,000 Pass A samples and excludes GPU fees. It is shown when
+all 10 outputs validate and their costs are available.
+[MiMo API](https://deepinfra.com/XiaomiMiMo/MiMo-V2.6-Flash/api) ·
+[Qwen API](https://deepinfra.com/Qwen/Qwen3.5-397B-A17B/api)
+
 ### 3.2 Single-model bulk Dev and error analysis
 
 - After the audit, recommend one qualifying model and require its explicit

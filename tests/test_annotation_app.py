@@ -968,3 +968,135 @@ def test_apptest_completed_pass_b_is_readonly_and_export_failure_reported(
     at.button(key="write_export_disk_btn").click().run()
     assert not at.exception
     assert any("disk full" in el.value for el in at.error)
+
+
+@pytest.mark.parametrize("http_status", [200, 401])
+def test_api_cost_pilot_app(tmp_path, monkeypatch, http_status):
+    from dataclasses import replace
+
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import FakeClient
+
+    workspace = _build_synthetic_workspace(tmp_path, p1_count=7, p2_count=7)
+    real_loader = store_mod.load_frozen_manifests
+    data_dir = workspace["data_dir"]
+    eda_root = tmp_path / "eda"
+    image_table = eda_root / "labeled" / "tables" / "train_images.csv"
+    image_table.parent.mkdir(parents=True)
+    image_table.write_text(
+        "image,sha256,status\n" + "".join(
+            f"images/{path.name},{hashlib.sha256(path.read_bytes()).hexdigest()},ok\n"
+            for path in sorted((data_dir / "images").iterdir())
+        ),
+        encoding="utf-8",
+    )
+
+    def load_fixture(manifest_dir, *, expected_total, **_):
+        bundle = real_loader(manifest_dir, expected_total=expected_total, verify_with_sampler=False)
+        parquet_paths = {split: data_dir / "rows" / f"qa_mena_{split}_en.parquet" for split in ("train", "dev")}
+        return replace(
+            bundle,
+            sampler_verified=True,
+            expected_parquet_sha256={
+                split: hashlib.sha256(path.read_bytes()).hexdigest() for split, path in parquet_paths.items()
+            },
+            freeze_metadata={
+                "inputs": {"train_images_csv": {"sha256": hashlib.sha256(image_table.read_bytes()).hexdigest()}}
+            },
+        )
+
+    monkeypatch.setattr(store_mod, "load_frozen_manifests", load_fixture)
+    monkeypatch.setattr(pilot, "DEFAULT_EDA_ROOT", eda_root)
+    report_dir = tmp_path / "mock-api-cost-pilot"
+    monkeypatch.setattr(pilot, "REPORT_DIR", report_dir)
+    monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
+    calls = []
+
+    def post(session, url, *, headers, json, timeout, allow_redirects):
+        assert url == pilot.ENDPOINT
+        assert headers["Authorization"] == "Bearer synthetic-key"
+        assert not allow_redirects and not session.trust_env
+        assert session.get_adapter(url).max_retries.total == 0
+        assert json["max_tokens"] == 1024 and json["temperature"] == 0 and not json["stream"]
+        assert json["response_format"] == {"type": "json_object"}
+        assert "SENTINEL_REF_SECRET" not in repr(json)
+        assert json["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        calls.append(json)
+        response = pilot.requests.Response()
+        response.status_code = http_status
+        usage = {}
+        if len(calls) % 2 == 1:
+            usage = {
+                "prompt_tokens": 1000, "completion_tokens": 300,
+                "prompt_tokens_details": {"cached_tokens": 200},
+                "completion_tokens_details": {"reasoning_tokens": 100},
+            }
+        if len(calls) == 1:
+            usage["estimated_cost"] = 0.001
+        if http_status != 200:
+            usage = {}
+        content = FakeClient().complete(pass_name="a", sample={})
+        response._content = store_mod.canonical_json({
+            "model": json["model"], "usage": usage,
+            "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+        }).encode()
+        return response
+
+    monkeypatch.setattr(pilot.requests.Session, "post", post)
+    monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(workspace["manifest_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(workspace["db_path"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(workspace["total"]))
+    at = AppTest.from_file(str(APP_PATH), default_timeout=15)
+    at.session_state["workspace_view"] = "API Cost Pilot"
+    at.run()
+    assert not at.exception and not at.error
+    assert at.radio(key="workspace_view").value == "API Cost Pilot"
+    assert at.title[0].value == "API Cost Pilot"
+    assert at.button[0].disabled
+    first_ids = list(at.dataframe[0].value["sample_id"])
+    assert len(set(first_ids)) == 10
+    assert set(first_ids) <= set(workspace["p1_ids"] + workspace["p2_ids"])
+
+    at.number_input[0].set_value(8).run()
+    chosen_ids = list(at.dataframe[0].value["sample_id"])
+    assert first_ids != chosen_ids
+    assert not calls and not report_dir.exists()
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    at.run()
+    at.button[0].click().run()
+    assert not at.exception and not at.error
+    assert not workspace["db_path"].exists()
+    assert "attempts" in at.caption[1].value
+
+    serialized = (report_dir / "run.json").read_text(encoding="utf-8")
+    report = json.loads(serialized)
+    assert report["seed"] == 8 and report["sample_ids"] == chosen_ids
+    assert "synthetic-key" not in serialized and "data:image/" not in serialized
+    assert (report_dir / "attempts.csv").is_file()
+    if http_status == 401:
+        assert len(calls) == 1
+        assert report["status"] == "stopped"
+        assert report["attempts"][0]["http_status"] == 401
+        assert report["attempts"][0]["cost_usd"] is None
+    else:
+        assert len(calls) == 20
+        assert report["status"] == "finished"
+        for index in range(0, 20, 2):
+            assert [call["model"] for call in calls[index:index + 2]] == list(pilot.MODELS)
+            assert calls[index]["messages"] == calls[index + 1]["messages"]
+        assert [row["sample_id"] for row in report["attempts"][::2]] == chosen_ids
+        assert report["attempts"][0]["cost_basis"] == "provider_estimate"
+        assert report["attempts"][2]["reasoning_tokens"] == 100
+        assert report["attempts"][2]["cost_usd"] == pytest.approx((800 * 0.14 + 200 * 0.003 + 300 * 0.28) / 1e6)
+        assert report["summary"][0]["valid_pass_a"] == 10
+        assert report["summary"][0]["estimated_usd_1000_pass_a"] > 0
+        assert report["summary"][1]["total_usd"] is None
+    attempts = len(calls)
+    at.run()
+    restarted = AppTest.from_file(str(APP_PATH))
+    restarted.session_state["workspace_view"] = "API Cost Pilot"
+    restarted.run()
+    assert not restarted.exception
+    assert not restarted.button
+    assert len(calls) == attempts

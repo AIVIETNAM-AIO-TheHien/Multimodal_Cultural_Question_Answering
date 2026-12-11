@@ -1632,6 +1632,21 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
 
     config = parse_app_args(argv)
+    view = st.sidebar.radio("Workspace", ("Annotation", "API Cost Pilot"), key="workspace_view")
+    if view == "API Cost Pilot":
+        from annotation.api_cost_pilot import render_pilot
+
+        if "time_tracker" in st.session_state:
+            st.session_state["time_tracker"].reset()
+        try:
+            manifest = _load_manifest_for_config(config)
+            protocol = load_protocol_snapshot(config.taxonomy_dir, config.prompts_dir)
+            dataset = DatasetRepository(config.data_dir, manifest=manifest)
+            render_pilot(dataset, manifest, protocol)
+        except (AnnotationStoreError, OSError, ValueError) as exc:
+            st.error(f"API Cost Pilot blocked: {exc}")
+        return
+
     allow_archive = bool(config.allow_archived_protocol or st.session_state.get("_force_archived_protocol", False))
 
     try:
