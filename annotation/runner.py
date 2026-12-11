@@ -120,11 +120,16 @@ def _validate_record(pass_name, sample_id, record, schemas):
         raise ValueError(" | ".join(issues))
 
 
-def _assemble_record(content, pass_name, sample_id, schemas):
+def _decode_record(content, sample_id):
     record = strict_loads(content)
     if not isinstance(record, dict):
         raise ValueError("Expected model output to be a JSON object.")
     record["sample_id"] = sample_id
+    return record
+
+
+def _assemble_record(content, pass_name, sample_id, schemas):
+    record = _decode_record(content, sample_id)
     _validate_record(pass_name, sample_id, record, schemas)
     return record
 

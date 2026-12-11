@@ -15,10 +15,11 @@ from time import perf_counter
 
 import requests
 import streamlit as st
+from jsonschema import Draft202012Validator
 from PIL import Image
 from requests.adapters import HTTPAdapter
 
-from annotation.runner import MODELS, _assemble_record, _publish_json, _read_json, _validate_record
+from annotation.runner import MODELS, _decode_record, _publish_json, _read_json, _validate_record
 from annotation.sampling import DEFAULT_EDA_ROOT
 from annotation.store import (
     DEFAULT_ANNOTATION_ROOT,
@@ -30,7 +31,7 @@ from annotation.store import (
 )
 
 ENDPOINT = "https://api.deepinfra.com/v1/openai/chat/completions"
-REPORT_DIR = DEFAULT_ANNOTATION_ROOT / "api_cost_pilot" / "live"
+REPORT_DIR = DEFAULT_ANNOTATION_ROOT / "api_cost_pilot" / "live-structured"
 SPLIT = "train"
 PILOT_BATCHES = ("pilot_round_1", "pilot_round_2")
 SAMPLE_COUNT = 10
@@ -38,6 +39,8 @@ PASSES = ("a", "b")
 ATTEMPT_CAP = 40
 MAX_TOKENS = {"a": 1024, "b": 2048}
 TEMPERATURE = 0
+REASONING_EFFORT = "none"
+RESPONSE_FORMAT = {"a": "json_object", "b": "json_schema"}
 RATE_DATE = "2026-12-11"
 RATES = dict(zip(MODELS, (
     {"input": 0.14, "cached_input": 0.003, "output": 0.28},
@@ -86,20 +89,46 @@ def _load_request_samples(dataset, manifest, sample_ids):
     return samples
 
 
-def _system_message(protocol, name):
-    schema = copy.deepcopy(protocol.schemas[name])
+def _model_schema(schema):
+    schema = copy.deepcopy(schema)
     # The existing record assembler adds the trusted ID after decoding.
     del schema["properties"]["sample_id"]
     schema["required"].remove("sample_id")
+    return schema
+
+
+def _decoding_schema(schema):
+    # Decode the structural subset and enforce the full protocol schema locally.
+    local_only = {"$schema", "title", "if", "then", "else", "pattern", "uniqueItems"}
+    result = {key: value for key, value in schema.items() if key not in local_only}
+    if "properties" in result:
+        result["properties"] = {key: _decoding_schema(value) for key, value in result["properties"].items()}
+    if "items" in result:
+        result["items"] = _decoding_schema(result["items"])
+    if "anyOf" in result:
+        result["anyOf"] = [_decoding_schema(value) for value in result["anyOf"]]
+    return result
+
+
+def _system_message(protocol, name):
     select_sections = get_pass_a_codebook_sections if name == "a" else get_pass_b_codebook_sections
     sections = select_sections(protocol.codebook_markdown)
     codebook = "\n\n".join(f"## {heading}\n{body}" for heading, body in sections)
-    return "\n\n".join((
+    context = [
         protocol.prompts[name],
         codebook,
         "Taxonomy registry\n" + canonical_json(protocol.taxonomy),
-        f"Pass {name.upper()} output schema\n" + canonical_json(schema),
-    ))
+        f"Pass {name.upper()} output schema\n" + canonical_json(_model_schema(protocol.schemas[name])),
+    ]
+    if name == "b":
+        context.append(
+            "Pass B validation reminders: Include all required keys. If the reference is usable, "
+            "include at least one required claim. If it is missing or unusable, set "
+            "reference_uncertainty to missing_or_unusable and answer_type to unknown. "
+            "Use unique evidence tags in each claim and nonblank claim text and notes. "
+            "Use JSON null for absent disagreement_notes."
+        )
+    return "\n\n".join(context)
 
 
 def _object(value):
@@ -149,6 +178,12 @@ def _usage(model, raw):
 
 
 def _request(session, api_key, model, sample_id, name, messages, schemas, path):
+    response_format = {"type": RESPONSE_FORMAT[name]}
+    if name == "b":
+        response_format["json_schema"] = {
+            "name": "mmcultureqa_pass_b", "strict": True,
+            "schema": _decoding_schema(_model_schema(schemas[name])),
+        }
     start = perf_counter()
     try:
         response = session.post(
@@ -157,7 +192,7 @@ def _request(session, api_key, model, sample_id, name, messages, schemas, path):
             json={
                 "model": model, "messages": messages, "max_tokens": MAX_TOKENS[name],
                 "temperature": TEMPERATURE, "stream": False,
-                "response_format": {"type": "json_object"},
+                "reasoning_effort": REASONING_EFFORT, "response_format": response_format,
             },
             timeout=(10, 90),
             allow_redirects=False,
@@ -178,10 +213,31 @@ def _request(session, api_key, model, sample_id, name, messages, schemas, path):
     try:
         choice = body["choices"][0]
         if choice["finish_reason"] == "length":
-            return {**details, "status": "output_limit"}, False
-        record = _assemble_record(choice["message"]["content"], name, sample_id, schemas)
-    except (IndexError, KeyError, TypeError, ValueError):
-        return {**details, "status": f"invalid_pass_{name}"}, False
+            diagnostic = "reasoning_consumed_output" if (
+                details["reasoning_tokens"] and details["reasoning_tokens"] == details["output_tokens"]
+            ) else "output_truncated"
+            return {**details, "status": "output_limit", "diagnostic": diagnostic}, False
+        content = choice["message"]["content"]
+    except (IndexError, KeyError, TypeError):
+        return {**details, "status": f"invalid_pass_{name}", "diagnostic": "missing_response_content"}, False
+    if content is None or (isinstance(content, str) and not content.strip()):
+        return {**details, "status": f"invalid_pass_{name}", "diagnostic": "empty_content"}, False
+    try:
+        record = _decode_record(content, sample_id)
+    except (TypeError, ValueError):
+        return {**details, "status": f"invalid_pass_{name}", "diagnostic": "invalid_json_object"}, False
+    try:
+        _validate_record(name, sample_id, record, schemas)
+    except ValueError:
+        # Schema paths are trusted. Error messages can contain model output or reference data.
+        violations = [
+            {"keyword": error.validator, "schema_path": list(error.absolute_schema_path)}
+            for error in Draft202012Validator(schemas[name]).iter_errors(record)
+        ]
+        return {
+            **details, "status": f"invalid_pass_{name}", "diagnostic": "schema_validation",
+            "schema_violations": violations,
+        }, False
     try:
         _publish_json(path, record)
     except OSError:
@@ -248,10 +304,13 @@ def _write_reports(directory, report):
         writer = csv.DictWriter(file, fieldnames=[
             "model", "split", "sample_id", "seed", "pass", "attempted", "status", "latency_seconds", "http_status",
             "input_tokens", "output_tokens", "cached_input_tokens", "reasoning_tokens",
-            "provider_estimated_usd", "cost_usd", "cost_basis",
+            "provider_estimated_usd", "cost_usd", "cost_basis", "diagnostic", "schema_violations",
         ])
         writer.writeheader()
-        writer.writerows(report["attempts"])
+        writer.writerows(
+            {**row, "schema_violations": canonical_json(row["schema_violations"])}
+            if "schema_violations" in row else row for row in report["attempts"]
+        )
         writer.writerows(report["skipped"])
     temp_csv.replace(directory / "attempts.csv")
 
@@ -294,6 +353,7 @@ def _run_sample(session, api_key, dataset, protocol, directory, report, system, 
             report["skipped"].append({
                 **row, **_usage(model, None), "pass": "B", "attempted": False,
                 "status": "blocked_by_pass_a", "latency_seconds": None, "http_status": None,
+                "diagnostic": None, "schema_violations": None,
             })
         _write_reports(directory, report)
         progress(len(report["attempts"]))
@@ -324,6 +384,7 @@ def run_pilot(dataset, manifest, protocol, seed, api_key, directory, progress):
         "manifest_fingerprint": manifest.manifest_fingerprint,
         "protocol_fingerprint": protocol.protocol_fingerprint,
         "max_tokens_by_pass": MAX_TOKENS, "temperature": TEMPERATURE, "service_tier": "standard",
+        "reasoning_effort": REASONING_EFFORT, "response_format_by_pass": RESPONSE_FORMAT,
         "rates_as_of": RATE_DATE, "usd_per_million_tokens": RATES,
         "attempts": [], "skipped": [],
     }
@@ -349,8 +410,17 @@ def _api_key():
 def render_pilot(dataset, manifest, protocol):
     st.title("API Cost Pilot")
     st.caption("English–MENA Train · 10 samples per model · DeepInfra · Pass A and B")
-    if REPORT_DIR.exists():
-        report_path = REPORT_DIR / "run.json"
+    directory = REPORT_DIR
+    previous = directory.with_name("live")
+    if previous != directory and previous.exists():
+        view = st.radio(
+            "Pilot run", ("Previous live report", "Structured follow-up"),
+            horizontal=True, key="api_pilot_run_view",
+        )
+        if view == "Previous live report":
+            directory = previous
+    if directory.exists():
+        report_path = directory / "run.json"
         if not report_path.is_file():
             st.info("Live run reserved. Its report is pending.")
             return
@@ -370,9 +440,13 @@ def render_pilot(dataset, manifest, protocol):
         else:
             st.info("An earlier Pass A-only run already reserved this pilot. Its report is available below.")
         st.caption("USD uses DeepInfra estimates where available and list-rate estimates otherwise. GPU charges are excluded.")
-        st.dataframe(report["attempts"] + report.get("skipped", []), hide_index=True)
+        rows = report["attempts"] + report.get("skipped", [])
+        st.dataframe([
+            {**row, "schema_violations": canonical_json(row["schema_violations"])}
+            if row.get("schema_violations") else row for row in rows
+        ], hide_index=True)
         st.download_button("Download run JSON", report_path.read_bytes(), "run.json", "application/json")
-        csv_path = REPORT_DIR / "attempts.csv"
+        csv_path = directory / "attempts.csv"
         if csv_path.is_file():
             st.download_button("Download requests CSV", csv_path.read_bytes(), "attempts.csv", "text/csv")
         return
@@ -402,6 +476,7 @@ def render_pilot(dataset, manifest, protocol):
         ], hide_index=True)
         st.caption(f"Standard rates checked {RATE_DATE}. Preview assumes a cache miss. "
                    "Output caps per request are 1,024 tokens for Pass A and 2,048 for Pass B.")
+    st.caption("Reasoning disabled by request for both models. Pass B uses a structured JSON response.")
     api_key = _api_key()
     if not api_key:
         st.info("Set DEEPINFRA_API_KEY in the environment or top-level Streamlit secrets.")

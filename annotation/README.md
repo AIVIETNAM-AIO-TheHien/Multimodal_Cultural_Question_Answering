@@ -161,13 +161,24 @@ open-weight inference for this non-commercial research dataset.
 [Participation rules](https://mmcultureqa-semeval27.github.io/participate/) ·
 [Dataset card](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/blob/main/README.md)
 
-The one-time run is reserved on disk under `results/annotation/api_cost_pilot/live/`.
-An existing reservation or earlier Pass A-only report blocks another pilot.
+The previous report remains under `results/annotation/api_cost_pilot/live/`.
+When it exists, choose **Structured follow-up** to preview the new configuration.
+The follow-up has one reservation under
+`results/annotation/api_cost_pilot/live-structured/`. It defaults to the same
+seed and keeps an existing reservation or report for the follow-up.
 The pilot stops on a transport, HTTP or model identity error. Refresh to view saved
 progress and download `run.json` and `attempts.csv`. The JSON records dispatch
 reservations, so an interrupted request may have an unknown outcome or cost.
-Output caps are 1,024 tokens for Pass A and 2,048 for Pass B, with the provider's
-default reasoning behavior. Costs use DeepInfra's `usage.estimated_cost` when
+The pilot requests `reasoning_effort: "none"` for both models. Output caps are
+1,024 tokens for A and 2,048 for B. Pass B requests strict `json_schema`
+decoding for its fields and types. The full protocol schema still validates
+each record locally, including uniqueness and conditional requirements.
+Failure diagnostics record the JSON/response category or trusted schema
+paths and keywords. The reports omit rejected model content.
+[DeepInfra reasoning](https://docs.deepinfra.com/chat/reasoning) ·
+[DeepInfra structured outputs](https://docs.deepinfra.com/chat/structured-outputs)
+
+Costs use DeepInfra's `usage.estimated_cost` when
 available or standard list rates checked on 2026-12-11. If the cache count is
 unavailable, the list-rate calculation assumes a cache miss. Failure costs
 appear in the report where available.

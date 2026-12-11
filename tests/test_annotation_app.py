@@ -973,6 +973,7 @@ def test_apptest_completed_pass_b_is_readonly_and_export_failure_reported(
 @pytest.mark.parametrize("scenario", ["complete", "unauthorized", "partial", "transport", "legacy"])
 def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     from dataclasses import replace
+    from jsonschema import Draft202012Validator
 
     from annotation import api_cost_pilot as pilot
     from annotation.runner import FakeClient
@@ -1035,16 +1036,23 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         name = last["pass"].lower()
         assert last["model"] == json["model"] and last["status"] == "dispatch_reserved"
         assert json["max_tokens"] == pilot.MAX_TOKENS[name] and json["temperature"] == 0 and not json["stream"]
-        assert json["response_format"] == {"type": "json_object"}
+        assert json["reasoning_effort"] == "none"
+        response_format = json["response_format"]
         system, user = json["messages"]
         assert system["content"].startswith(f"MMCultureQA English MENA | Taxonomy 0.2 | Pass {name.upper()}")
         content = user["content"]
         assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
         if name == "a":
+            assert response_format == {"type": "json_object"}
             assert len(content) == 2 and "SENTINEL_REF_SECRET" not in repr(json)
             assert "## Reference claims and answerability" not in system["content"]
             reference_answer = None
         else:
+            assert response_format["type"] == "json_schema"
+            schema = response_format["json_schema"]["schema"]
+            assert response_format["json_schema"]["strict"] is True
+            assert "required_claims" in schema["required"] and "sample_id" not in schema["properties"]
+            assert "if" not in schema and schema["additionalProperties"] is False
             assert "## Reference claims and answerability" in system["content"]
             assert refs[-1][:2] == (json["model"], last["sample_id"])
             reference_answer = refs[-1][2]
@@ -1065,6 +1073,17 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         if scenario == "unauthorized" or (scenario == "partial" and len(calls) == 3):
             usage = {}
         answer = FakeClient().complete(pass_name=name, sample={"reference_answer": reference_answer})
+        if name == "b":
+            Draft202012Validator.check_schema(schema)
+            Draft202012Validator(schema).validate(json_lib.loads(answer))
+            mimo_b_count = sum(row["model"] == pilot.MODELS[0] and row["pass"] == "B" for row, _ in calls)
+            if scenario == "partial" and json["model"] == pilot.MODELS[0]:
+                if mimo_b_count == 1:
+                    answer = "Invalid JSON with " + reference_answer
+                elif mimo_b_count == 2:
+                    bad = json_lib.loads(answer)
+                    bad["required_claims"][0]["support"] = reference_answer
+                    answer = json_lib.dumps(bad)
         if scenario == "partial" and len(calls) == 1:
             answer = "{}"
         response._content = store_mod.canonical_json({
@@ -1096,8 +1115,9 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     assert not calls and not refs and not report_dir.exists()
     monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
     if scenario == "legacy":
-        report_dir.mkdir()
-        previous = report_dir / "run.json"
+        previous_dir = report_dir.with_name("live")
+        previous_dir.mkdir()
+        previous = previous_dir / "run.json"
         legacy = {"seed": 8, "status": "stopped", "attempt_cap": 20, "pass": "A",
                   "summary": [], "attempts": [{"status": "http_error"}]}
         previous.write_text(json.dumps(legacy), encoding="utf-8")
@@ -1105,6 +1125,9 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert not at.exception and not at.error and not at.button and not calls
         assert "1/20 attempts" in at.caption[1].value
         assert json.loads(previous.read_text(encoding="utf-8")) == legacy
+        at.radio(key="api_pilot_run_view").set_value("Structured follow-up").run()
+        assert not at.exception and not at.error and not at.button[0].disabled
+        assert not report_dir.exists() and not calls
         return
     at.run()
     at.button[0].click().run()
@@ -1120,6 +1143,8 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     assert (report_dir / "attempts.csv").is_file()
     assert report["attempt_cap"] == 40
     assert report["passes"] == ["A", "B"]
+    assert report["reasoning_effort"] == "none"
+    assert report["response_format_by_pass"] == {"a": "json_object", "b": "json_schema"}
     if scenario in {"unauthorized", "transport"}:
         assert len(calls) == 1 and not refs
         assert report["status"] == "stopped"
@@ -1131,7 +1156,12 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert report["skipped"][0]["status"] == "blocked_by_pass_a"
         assert report["skipped"][0]["attempted"] is False
         mimo, qwen = report["summary"]
-        assert mimo["paired_complete"] == 9 and mimo["failed_known_usd"] == pytest.approx(0.001)
+        assert mimo["paired_complete"] == 7 and mimo["failed_known_usd"] > 0.001
+        bad_b = [row for row in report["attempts"] if row["status"] == "invalid_pass_b"]
+        assert [row["diagnostic"] for row in bad_b] == ["invalid_json_object", "schema_validation"]
+        assert bad_b[1]["schema_violations"] == [{
+            "keyword": "enum", "schema_path": ["properties", "required_claims", "items", "properties", "support", "enum"]
+        }]
         assert qwen["paired_complete"] == 10 and qwen["pairs_with_known_cost"] == 9
         assert qwen["total_usd"] is None
         assert all(row["estimated_usd_1000_dev"] is None for row in report["summary"])
@@ -1160,3 +1190,23 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     assert not restarted.exception
     assert not restarted.button
     assert len(calls) == attempts
+
+
+def test_pilot_flags_reasoning_only_truncation(tmp_path):
+    from unittest.mock import Mock
+
+    from annotation import api_cost_pilot as pilot
+
+    session = Mock()
+    reply = session.post.return_value
+    reply.status_code = 200
+    reply.json.return_value = {
+        "model": pilot.MODELS[1],
+        "usage": {"completion_tokens": 1024, "completion_tokens_details": {"reasoning_tokens": 1024}},
+        "choices": [{"finish_reason": "length", "message": {"content": None}}],
+    }
+    path = tmp_path / "pass_a.json"
+    result, stop = pilot._request(session, "synthetic-key", pilot.MODELS[1], "sample", "a", [], {}, path)
+    assert result["status"] == "output_limit" and result["diagnostic"] == "reasoning_consumed_output"
+    assert result["reasoning_tokens"] == 1024 and not stop and not path.exists()
+    assert session.post.call_count == 1
