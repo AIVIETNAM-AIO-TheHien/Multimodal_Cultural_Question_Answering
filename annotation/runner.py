@@ -120,6 +120,15 @@ def _validate_record(pass_name, sample_id, record, schemas):
         raise ValueError(" | ".join(issues))
 
 
+def _assemble_record(content, pass_name, sample_id, schemas):
+    record = strict_loads(content)
+    if not isinstance(record, dict):
+        raise ValueError("Expected model output to be a JSON object.")
+    record["sample_id"] = sample_id
+    _validate_record(pass_name, sample_id, record, schemas)
+    return record
+
+
 def run_annotations(plan, dataset, client, output_dir):
     """Validate and persist each pass, with the stored Pass A gating reference access."""
     with _lock_run(output_dir):
@@ -160,7 +169,7 @@ def _run_annotations(plan, dataset, client, output_dir):
                         sample["reference_answer"] = row["reference_answer"]
                     requested = True
                     counts["requests"] += 1
-                    record = strict_loads(client.complete(
+                    content = client.complete(
                         model=model,
                         pass_name=name,
                         prompt=protocol.prompts[name],
@@ -168,11 +177,8 @@ def _run_annotations(plan, dataset, client, output_dir):
                         taxonomy=protocol.taxonomy,
                         schema=protocol.schemas[name],
                         sample=sample,
-                    ))
-                    if not isinstance(record, dict):
-                        raise ValueError("Expected model output to be a JSON object.")
-                    record["sample_id"] = sample_id
-                    _validate_record(name, sample_id, record, protocol.schemas)
+                    )
+                    record = _assemble_record(content, name, sample_id, protocol.schemas)
                     _publish_json(path, record)
                 except (AnnotationStoreError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
                     counts["failed"] += 1

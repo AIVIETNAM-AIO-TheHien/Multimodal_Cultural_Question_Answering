@@ -1,4 +1,4 @@
-"""One paired, Pass A-only DeepInfra cost pilot on the frozen Train pilots."""
+"""One paired, two-pass DeepInfra cost pilot on the frozen Train pilots."""
 
 from __future__ import annotations
 
@@ -18,15 +18,15 @@ import streamlit as st
 from PIL import Image
 from requests.adapters import HTTPAdapter
 
-from annotation.runner import MODELS, _publish_json, _read_json, _validate_record
+from annotation.runner import MODELS, _assemble_record, _publish_json, _read_json, _validate_record
 from annotation.sampling import DEFAULT_EDA_ROOT
 from annotation.store import (
     DEFAULT_ANNOTATION_ROOT,
-    DatasetRepository,
+    AnnotationStoreError,
     canonical_json,
     get_pass_a_codebook_sections,
+    get_pass_b_codebook_sections,
     sha256_bytes,
-    strict_loads,
 )
 
 ENDPOINT = "https://api.deepinfra.com/v1/openai/chat/completions"
@@ -34,8 +34,9 @@ REPORT_DIR = DEFAULT_ANNOTATION_ROOT / "api_cost_pilot" / "live"
 SPLIT = "train"
 PILOT_BATCHES = ("pilot_round_1", "pilot_round_2")
 SAMPLE_COUNT = 10
-ATTEMPT_CAP = 20
-MAX_TOKENS = 1024
+PASSES = ("a", "b")
+ATTEMPT_CAP = 40
+MAX_TOKENS = {"a": 1024, "b": 2048}
 TEMPERATURE = 0
 RATE_DATE = "2026-12-11"
 RATES = dict(zip(MODELS, (
@@ -78,25 +79,26 @@ def _load_request_samples(dataset, manifest, sample_ids):
         if mime is None:
             raise ValueError(f"Unsupported image format for {sample_id}.")
         encoded = base64.b64encode(data).decode("ascii")
-        samples[sample_id] = [
+        samples[sample_id] = (sample["image"], [
             {"type": "text", "text": sample["question"]},
             {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
-        ]
+        ])
     return samples
 
 
-def _system_message(protocol):
-    schema = copy.deepcopy(protocol.schemas["a"])
+def _system_message(protocol, name):
+    schema = copy.deepcopy(protocol.schemas[name])
     # The existing record assembler adds the trusted ID after decoding.
     del schema["properties"]["sample_id"]
     schema["required"].remove("sample_id")
-    sections = get_pass_a_codebook_sections(protocol.codebook_markdown)
+    select_sections = get_pass_a_codebook_sections if name == "a" else get_pass_b_codebook_sections
+    sections = select_sections(protocol.codebook_markdown)
     codebook = "\n\n".join(f"## {heading}\n{body}" for heading, body in sections)
     return "\n\n".join((
-        protocol.prompts["a"],
+        protocol.prompts[name],
         codebook,
         "Taxonomy registry\n" + canonical_json(protocol.taxonomy),
-        "Pass A output schema\n" + canonical_json(schema),
+        f"Pass {name.upper()} output schema\n" + canonical_json(schema),
     ))
 
 
@@ -146,13 +148,14 @@ def _usage(model, raw):
     }
 
 
-def _request(session, api_key, model, sample_id, messages, schemas):
+def _request(session, api_key, model, sample_id, name, messages, schemas, path):
+    start = perf_counter()
     try:
         response = session.post(
             ENDPOINT,
             headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "model": model, "messages": messages, "max_tokens": MAX_TOKENS,
+                "model": model, "messages": messages, "max_tokens": MAX_TOKENS[name],
                 "temperature": TEMPERATURE, "stream": False,
                 "response_format": {"type": "json_object"},
             },
@@ -160,8 +163,8 @@ def _request(session, api_key, model, sample_id, messages, schemas):
             allow_redirects=False,
         )
     except requests.RequestException:
-        return {"status": "transport_error"}, True
-    details = {"http_status": response.status_code}
+        return {"status": "transport_error", "latency_seconds": round(perf_counter() - start, 4)}, True
+    details = {"http_status": response.status_code, "latency_seconds": round(perf_counter() - start, 4)}
     try:
         body = _object(response.json())
     except ValueError:
@@ -176,50 +179,127 @@ def _request(session, api_key, model, sample_id, messages, schemas):
         choice = body["choices"][0]
         if choice["finish_reason"] == "length":
             return {**details, "status": "output_limit"}, False
-        record = strict_loads(choice["message"]["content"])
-        record["sample_id"] = sample_id
-        _validate_record("a", sample_id, record, schemas)
+        record = _assemble_record(choice["message"]["content"], name, sample_id, schemas)
     except (IndexError, KeyError, TypeError, ValueError):
-        return {**details, "status": "invalid_pass_a"}, False
-    return {**details, "status": "valid_pass_a"}, False
+        return {**details, "status": f"invalid_pass_{name}"}, False
+    try:
+        _publish_json(path, record)
+    except OSError:
+        return {**details, "status": "local_write_error"}, True
+    return {**details, "status": f"valid_pass_{name}"}, False
+
+
+def _attempt_summary(rows):
+    known = [row["cost_usd"] for row in rows if row["cost_usd"] is not None]
+    failed = [row for row in rows if row["status"] != f"valid_pass_{row['pass'].lower()}"]
+    failed_known = [row["cost_usd"] for row in failed if row["cost_usd"] is not None]
+    latencies = [row["latency_seconds"] for row in rows if row["latency_seconds"] is not None]
+    return {
+        "attempts": len(rows),
+        "valid": len(rows) - len(failed),
+        "unknown_cost_attempts": len(rows) - len(known),
+        "provider_estimate_attempts": sum(row["cost_basis"] == "provider_estimate" for row in rows),
+        "list_rate_estimate_attempts": sum(row["cost_basis"].startswith("list_rate") for row in rows),
+        "known_cost_usd": sum(known) if known else None,
+        "total_usd": sum(known) if rows and len(known) == len(rows) else None,
+        "failed_known_usd": sum(failed_known) if failed_known else None,
+        "failed_unknown_cost_attempts": len(failed) - len(failed_known),
+        "mean_latency_seconds": sum(latencies) / len(latencies) if latencies else None,
+    }
 
 
 def summarize(attempts):
-    summary = []
+    summary, pass_summary = [], []
     for model in MODELS:
         rows = [row for row in attempts if row["model"] == model]
-        known = [row["cost_usd"] for row in rows if row["cost_usd"] is not None]
-        valid = sum(row["status"] == "valid_pass_a" for row in rows)
-        total = sum(known) if rows and len(known) == len(rows) else None
-        per_sample = total / len(rows) if total is not None else None
+        valid_by_pass = {}
+        for name in PASSES:
+            pass_rows = [row for row in rows if row["pass"] == name.upper()]
+            valid_by_pass[name] = {
+                row["sample_id"]: row["cost_usd"]
+                for row in pass_rows if row["status"] == f"valid_pass_{name}"
+            }
+            pass_summary.append({
+                "model": model, "pass": name.upper(), **_attempt_summary(pass_rows),
+                "not_attempted": SAMPLE_COUNT - len(pass_rows),
+            })
+        first, second = valid_by_pass["a"], valid_by_pass["b"]
+        paired_ids = first.keys() & second.keys()
+        pair_costs = [
+            first[sample_id] + second[sample_id] for sample_id in sorted(paired_ids)
+            if first[sample_id] is not None and second[sample_id] is not None
+        ]
+        mean = sum(pair_costs) / SAMPLE_COUNT if len(pair_costs) == SAMPLE_COUNT else None
         summary.append({
-            "model": model,
-            "attempts": len(rows),
-            "valid_pass_a": valid,
-            "unknown_cost_attempts": len(rows) - len(known),
-            "provider_estimate_attempts": sum(row["cost_basis"] == "provider_estimate" for row in rows),
-            "list_rate_estimate_attempts": sum(row["cost_basis"].startswith("list_rate") for row in rows),
-            "known_cost_usd": sum(known) if known else None,
-            "total_usd": total,
-            "usd_per_attempted_sample": per_sample,
-            "estimated_usd_1000_pass_a": per_sample * 1000 if valid == SAMPLE_COUNT and per_sample is not None else None,
+            "model": model, **_attempt_summary(rows),
+            "paired_complete": len(paired_ids),
+            "pairs_with_known_cost": len(pair_costs),
+            "mean_usd_per_complete_pair": mean,
+            "estimated_usd_1000_dev": mean * 1000 if mean is not None else None,
         })
-    return summary
+    return summary, pass_summary
 
 
 def _write_reports(directory, report):
-    report["summary"] = summarize(report["attempts"])
+    report["summary"], report["pass_summary"] = summarize(report["attempts"])
     _publish_json(directory / "run.json", report)
     temp_csv = directory / "attempts.csv.tmp"
     with temp_csv.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=[
-            "model", "split", "sample_id", "seed", "status", "latency_seconds", "http_status",
+            "model", "split", "sample_id", "seed", "pass", "attempted", "status", "latency_seconds", "http_status",
             "input_tokens", "output_tokens", "cached_input_tokens", "reasoning_tokens",
             "provider_estimated_usd", "cost_usd", "cost_basis",
         ])
         writer.writeheader()
         writer.writerows(report["attempts"])
+        writer.writerows(report["skipped"])
     temp_csv.replace(directory / "attempts.csv")
+
+
+def _run_sample(session, api_key, dataset, protocol, directory, report, system, sample_id, model, sample, progress):
+    image, blind_content = sample
+    pair_dir = directory / "records" / model / SPLIT / sha256_bytes(sample_id.encode("utf-8"))
+    for name in PASSES:
+        row = {
+            "split": SPLIT, "seed": report["seed"], "sample_id": sample_id, "model": model,
+            "pass": name.upper(), "attempted": True,
+            "status": "dispatch_reserved", "latency_seconds": None, "http_status": None,
+            **_usage(model, None),
+        }
+        content = blind_content
+        if name == "b":
+            try:
+                # Match the offline runner's durable Pass A gate for this model and ID.
+                _validate_record("a", sample_id, _read_json(pair_dir / "pass_a.json"), protocol.schemas)
+                reference = dataset._load_reference_input(sample_id, SPLIT)
+                if reference["image"] != image or reference["question"] != blind_content[0]["text"]:
+                    raise ValueError("Pass B sample differs from the verified Pass A input.")
+            except (AnnotationStoreError, KeyError, OSError, TypeError, ValueError):
+                report["skipped"].append({**row, "attempted": False, "status": "pass_b_input_error"})
+                return False
+            content = [*blind_content, {
+                "type": "text", "text": "Official reference answer:\n" + reference["reference_answer"],
+            }]
+
+        report["attempts"].append(row)
+        _write_reports(directory, report)
+        result, stop = _request(
+            session, api_key, model, sample_id, name,
+            [system[name], {"role": "user", "content": content}],
+            protocol.schemas, pair_dir / f"pass_{name}.json",
+        )
+        row.update(result)
+        invalid = row["status"] != f"valid_pass_{name}"
+        if name == "a" and invalid:
+            report["skipped"].append({
+                **row, **_usage(model, None), "pass": "B", "attempted": False,
+                "status": "blocked_by_pass_a", "latency_seconds": None, "http_status": None,
+            })
+        _write_reports(directory, report)
+        progress(len(report["attempts"]))
+        if invalid:
+            return stop
+    return False
 
 
 def run_pilot(dataset, manifest, protocol, seed, api_key, directory, progress):
@@ -227,43 +307,32 @@ def run_pilot(dataset, manifest, protocol, seed, api_key, directory, progress):
         raise ValueError("A DeepInfra API key and verified public Train pilot manifests are required.")
     sample_ids = select_samples(manifest, seed)
     queue = [(sample_id, model) for sample_id in sample_ids for model in MODELS]
-    if len(queue) != ATTEMPT_CAP:
-        raise ValueError("The paired pilot requires exactly 20 planned attempts.")
+    if len(queue) * len(PASSES) != ATTEMPT_CAP:
+        raise ValueError("The paired pilot requires exactly 40 planned attempts.")
+    if directory.exists():
+        raise FileExistsError(directory)
     samples = _load_request_samples(dataset, manifest, sample_ids)
-    system = {"role": "system", "content": _system_message(protocol)}
+    system = {name: {"role": "system", "content": _system_message(protocol, name)} for name in PASSES}
     # Persistent reservation shared by sessions, even if the app exits mid-request.
     directory.mkdir(parents=True, exist_ok=False)
     report = {
         "status": "running",
         "started_at": datetime.now(timezone.utc).isoformat(),
-        "endpoint": ENDPOINT, "split": SPLIT, "pass": "A", "seed": seed,
+        "endpoint": ENDPOINT, "split": SPLIT, "passes": ["A", "B"], "seed": seed,
         "sample_ids": sample_ids, "models": MODELS, "attempt_cap": ATTEMPT_CAP,
         "dataset_id": manifest.dataset_id, "dataset_revision": manifest.dataset_revision,
         "manifest_fingerprint": manifest.manifest_fingerprint,
         "protocol_fingerprint": protocol.protocol_fingerprint,
-        "max_tokens": MAX_TOKENS, "temperature": TEMPERATURE, "service_tier": "standard",
+        "max_tokens_by_pass": MAX_TOKENS, "temperature": TEMPERATURE, "service_tier": "standard",
         "rates_as_of": RATE_DATE, "usd_per_million_tokens": RATES,
-        "attempts": [],
+        "attempts": [], "skipped": [],
     }
     with requests.Session() as session:
         session.trust_env = False
         session.mount(ENDPOINT, HTTPAdapter(max_retries=0))
         for sample_id, model in queue:
-            row = {
-                "split": SPLIT, "seed": seed, "sample_id": sample_id, "model": model,
-                "status": "dispatch_reserved", "latency_seconds": None, "http_status": None,
-                **_usage(model, None),
-            }
-            report["attempts"].append(row)
-            _write_reports(directory, report)
-            start = perf_counter()
-            result, stop = _request(
-                session, api_key, model, sample_id,
-                [system, {"role": "user", "content": samples[sample_id]}], protocol.schemas,
-            )
-            row.update(result, latency_seconds=round(perf_counter() - start, 4))
-            _write_reports(directory, report)
-            progress(len(report["attempts"]))
+            stop = _run_sample(session, api_key, dataset, protocol, directory, report,
+                               system, sample_id, model, samples[sample_id], progress)
             if stop:
                 report["status"] = "stopped"
                 break
@@ -279,22 +348,29 @@ def _api_key():
 
 def render_pilot(dataset, manifest, protocol):
     st.title("API Cost Pilot")
-    st.caption("English–MENA Train · 10 paired samples · DeepInfra · Pass A")
+    st.caption("English–MENA Train · 10 samples per model · DeepInfra · Pass A and B")
     if REPORT_DIR.exists():
         report_path = REPORT_DIR / "run.json"
         if not report_path.is_file():
             st.info("Live run reserved. Its report is pending.")
             return
         report = _read_json(report_path)
-        st.caption(f"Seed {report['seed']} · {len(report['attempts'])}/{ATTEMPT_CAP} attempts · {report['status']}")
+        st.caption(f"Seed {report['seed']} · {len(report['attempts'])}/{report['attempt_cap']} attempts · {report['status']}")
         if report["status"] == "running":
             st.info("Run in progress or interrupted. Refresh to read the latest saved report.")
         elif report["status"] == "stopped":
-            st.warning("The run stopped after a provider or connection error. See the last request below.")
+            st.warning("The run stopped early. See the last attempted request below.")
         st.dataframe(report["summary"], hide_index=True)
-        st.caption("USD uses DeepInfra estimates where available and list-rate estimates otherwise. "
-                   "The projection is for 1,000 Pass A samples with one model. GPU charges are excluded.")
-        st.dataframe(report["attempts"], hide_index=True)
+        if "pass_summary" in report:
+            if any(row["estimated_usd_1000_dev"] is None for row in report["summary"]):
+                st.info("A Dev projection needs 10 validated A+B pairs with known costs for that model.")
+            st.caption("The Dev projection uses one model and averages its complete A+B pairs. "
+                       "Train and Dev may differ in image size, answer length and token usage.")
+            st.dataframe(report["pass_summary"], hide_index=True)
+        else:
+            st.info("An earlier Pass A-only run already reserved this pilot. Its report is available below.")
+        st.caption("USD uses DeepInfra estimates where available and list-rate estimates otherwise. GPU charges are excluded.")
+        st.dataframe(report["attempts"] + report.get("skipped", []), hide_index=True)
         st.download_button("Download run JSON", report_path.read_bytes(), "run.json", "application/json")
         csv_path = REPORT_DIR / "attempts.csv"
         if csv_path.is_file():
@@ -305,24 +381,32 @@ def render_pilot(dataset, manifest, protocol):
     sample_ids = select_samples(manifest, seed)
     st.dataframe([{"sample_id": sample_id} for sample_id in sample_ids], hide_index=True)
     with st.expander("Preview cost assumptions", expanded=True):
-        input_tokens = st.number_input("Assumed input tokens per request including image",
-                                       min_value=1, value=8000, step=100)
-        output_tokens = st.number_input("Assumed output tokens per request",
-                                        min_value=1, max_value=MAX_TOKENS, value=512)
+        assumptions = {}
+        for name, column in zip(PASSES, st.columns(2)):
+            with column:
+                label = f"Pass {name.upper()}"
+                input_tokens = st.number_input(f"{label} assumed input tokens including image",
+                                               min_value=1, value=8000, step=100)
+                output_tokens = st.number_input(f"{label} assumed output tokens",
+                                                min_value=1, max_value=MAX_TOKENS[name], value=512)
+                assumptions[name] = (input_tokens, output_tokens)
         st.dataframe([
             {
                 "model": model, **{f"{key}_usd_per_1m": rate for key, rate in RATES[model].items()},
-                "estimated_usd_10": SAMPLE_COUNT * _rate_cost(model, input_tokens, output_tokens, 0),
+                "estimated_usd_10_pairs": SAMPLE_COUNT * sum(
+                    _rate_cost(model, input_tokens, output_tokens, 0)
+                    for input_tokens, output_tokens in assumptions.values()
+                ),
             }
             for model in MODELS
         ], hide_index=True)
         st.caption(f"Standard rates checked {RATE_DATE}. Preview assumes a cache miss. "
-                   f"Both models receive the same prompt and image with a {MAX_TOKENS}-token output cap.")
+                   "Output caps per request are 1,024 tokens for Pass A and 2,048 for Pass B.")
     api_key = _api_key()
     if not api_key:
-        st.info("Set DEEPINFRA_API_KEY in the environment or user-level Streamlit secrets.")
-    if st.button("Run live pilot · up to 20 paid requests", type="primary", disabled=not api_key):
-        with st.spinner("Running the paired Pass A pilot…"):
+        st.info("Set DEEPINFRA_API_KEY in the environment or top-level Streamlit secrets.")
+    if st.button("Run live pilot · up to 40 paid requests", type="primary", disabled=not api_key):
+        with st.spinner("Running the paired Pass A and B pilot…"):
             bar = st.progress(0, text="Sending requests to DeepInfra")
             try:
                 run_pilot(dataset, manifest, protocol, seed, api_key, REPORT_DIR,

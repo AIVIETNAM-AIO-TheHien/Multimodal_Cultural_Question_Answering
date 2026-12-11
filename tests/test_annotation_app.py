@@ -970,8 +970,8 @@ def test_apptest_completed_pass_b_is_readonly_and_export_failure_reported(
     assert any("disk full" in el.value for el in at.error)
 
 
-@pytest.mark.parametrize("http_status", [200, 401])
-def test_api_cost_pilot_app(tmp_path, monkeypatch, http_status):
+@pytest.mark.parametrize("scenario", ["complete", "unauthorized", "partial", "transport", "legacy"])
+def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     from dataclasses import replace
 
     from annotation import api_cost_pilot as pilot
@@ -1010,44 +1010,76 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, http_status):
     report_dir = tmp_path / "mock-api-cost-pilot"
     monkeypatch.setattr(pilot, "REPORT_DIR", report_dir)
     monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
-    calls = []
+    calls, refs = [], []
+    load_reference = DatasetRepository._load_reference_input
 
-    def post(session, url, *, headers, json, timeout, allow_redirects):
+    def checked_reference(repo, sample_id, split):
+        last = json.loads((report_dir / "run.json").read_text(encoding="utf-8"))["attempts"][-1]
+        assert last["status"] == "valid_pass_a" and last["sample_id"] == sample_id and split == "train"
+        pair_dir = report_dir / "records" / last["model"] / split / hashlib.sha256(sample_id.encode()).hexdigest()
+        valid = json.loads((pair_dir / "pass_a.json").read_text(encoding="utf-8"))
+        assert valid["pass"] == "A" and valid["sample_id"] == sample_id
+        row = load_reference(repo, sample_id, split)
+        assert row["reference_answer"] == f"SENTINEL_REF_SECRET_{sample_id}"
+        refs.append((last["model"], sample_id, row["reference_answer"]))
+        return row
+
+    def post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        import json as json_lib
+
         assert url == pilot.ENDPOINT
         assert headers["Authorization"] == "Bearer synthetic-key"
         assert not allow_redirects and not session.trust_env
         assert session.get_adapter(url).max_retries.total == 0
-        assert json["max_tokens"] == 1024 and json["temperature"] == 0 and not json["stream"]
+        last = json_lib.loads((report_dir / "run.json").read_text(encoding="utf-8"))["attempts"][-1]
+        name = last["pass"].lower()
+        assert last["model"] == json["model"] and last["status"] == "dispatch_reserved"
+        assert json["max_tokens"] == pilot.MAX_TOKENS[name] and json["temperature"] == 0 and not json["stream"]
         assert json["response_format"] == {"type": "json_object"}
-        assert "SENTINEL_REF_SECRET" not in repr(json)
-        assert json["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
-        calls.append(json)
+        system, user = json["messages"]
+        assert system["content"].startswith(f"MMCultureQA English MENA | Taxonomy 0.2 | Pass {name.upper()}")
+        content = user["content"]
+        assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        if name == "a":
+            assert len(content) == 2 and "SENTINEL_REF_SECRET" not in repr(json)
+            assert "## Reference claims and answerability" not in system["content"]
+            reference_answer = None
+        else:
+            assert "## Reference claims and answerability" in system["content"]
+            assert refs[-1][:2] == (json["model"], last["sample_id"])
+            reference_answer = refs[-1][2]
+            assert content[:2] == calls[-1][1]["messages"][1]["content"]
+            assert content[2] == {"type": "text", "text": "Official reference answer:\n" + reference_answer}
+        calls.append((last, json))
+        if scenario == "transport":
+            raise pilot.requests.Timeout()
         response = pilot.requests.Response()
-        response.status_code = http_status
-        usage = {}
-        if len(calls) % 2 == 1:
-            usage = {
-                "prompt_tokens": 1000, "completion_tokens": 300,
-                "prompt_tokens_details": {"cached_tokens": 200},
-                "completion_tokens_details": {"reasoning_tokens": 100},
-            }
+        response.status_code = 401 if scenario == "unauthorized" else 200
+        usage = {
+            "prompt_tokens": 1000, "completion_tokens": 300,
+            "prompt_tokens_details": {"cached_tokens": 200},
+            "completion_tokens_details": {"reasoning_tokens": 100},
+        }
         if len(calls) == 1:
             usage["estimated_cost"] = 0.001
-        if http_status != 200:
+        if scenario == "unauthorized" or (scenario == "partial" and len(calls) == 3):
             usage = {}
-        content = FakeClient().complete(pass_name="a", sample={})
+        answer = FakeClient().complete(pass_name=name, sample={"reference_answer": reference_answer})
+        if scenario == "partial" and len(calls) == 1:
+            answer = "{}"
         response._content = store_mod.canonical_json({
             "model": json["model"], "usage": usage,
-            "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+            "choices": [{"finish_reason": "stop", "message": {"content": answer}}],
         }).encode()
         return response
 
     monkeypatch.setattr(pilot.requests.Session, "post", post)
+    monkeypatch.setattr(DatasetRepository, "_load_reference_input", checked_reference)
     monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(workspace["manifest_dir"]))
     monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(data_dir))
     monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(workspace["db_path"]))
     monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(workspace["total"]))
-    at = AppTest.from_file(str(APP_PATH), default_timeout=15)
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
     at.session_state["workspace_view"] = "API Cost Pilot"
     at.run()
     assert not at.exception and not at.error
@@ -1061,8 +1093,19 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, http_status):
     at.number_input[0].set_value(8).run()
     chosen_ids = list(at.dataframe[0].value["sample_id"])
     assert first_ids != chosen_ids
-    assert not calls and not report_dir.exists()
+    assert not calls and not refs and not report_dir.exists()
     monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    if scenario == "legacy":
+        report_dir.mkdir()
+        previous = report_dir / "run.json"
+        legacy = {"seed": 8, "status": "stopped", "attempt_cap": 20, "pass": "A",
+                  "summary": [], "attempts": [{"status": "http_error"}]}
+        previous.write_text(json.dumps(legacy), encoding="utf-8")
+        at.run()
+        assert not at.exception and not at.error and not at.button and not calls
+        assert "1/20 attempts" in at.caption[1].value
+        assert json.loads(previous.read_text(encoding="utf-8")) == legacy
+        return
     at.run()
     at.button[0].click().run()
     assert not at.exception and not at.error
@@ -1073,28 +1116,45 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, http_status):
     report = json.loads(serialized)
     assert report["seed"] == 8 and report["sample_ids"] == chosen_ids
     assert "synthetic-key" not in serialized and "data:image/" not in serialized
+    assert "SENTINEL_REF_SECRET" not in serialized
     assert (report_dir / "attempts.csv").is_file()
-    if http_status == 401:
-        assert len(calls) == 1
+    assert report["attempt_cap"] == 40
+    assert report["passes"] == ["A", "B"]
+    if scenario in {"unauthorized", "transport"}:
+        assert len(calls) == 1 and not refs
         assert report["status"] == "stopped"
-        assert report["attempts"][0]["http_status"] == 401
+        assert report["attempts"][0]["http_status"] == (401 if scenario == "unauthorized" else None)
         assert report["attempts"][0]["cost_usd"] is None
+        assert report["skipped"][0]["status"] == "blocked_by_pass_a"
+    elif scenario == "partial":
+        assert len(calls) == 39 and len(refs) == 19
+        assert report["skipped"][0]["status"] == "blocked_by_pass_a"
+        assert report["skipped"][0]["attempted"] is False
+        mimo, qwen = report["summary"]
+        assert mimo["paired_complete"] == 9 and mimo["failed_known_usd"] == pytest.approx(0.001)
+        assert qwen["paired_complete"] == 10 and qwen["pairs_with_known_cost"] == 9
+        assert qwen["total_usd"] is None
+        assert all(row["estimated_usd_1000_dev"] is None for row in report["summary"])
+        assert any("needs 10 validated" in entry.value for entry in at.info)
     else:
-        assert len(calls) == 20
+        assert len(calls) == 40 and len(refs) == 20
         assert report["status"] == "finished"
-        for index in range(0, 20, 2):
-            assert [call["model"] for call in calls[index:index + 2]] == list(pilot.MODELS)
-            assert calls[index]["messages"] == calls[index + 1]["messages"]
-        assert [row["sample_id"] for row in report["attempts"][::2]] == chosen_ids
+        for model in pilot.MODELS:
+            for name in ("A", "B"):
+                group = [row for row in report["attempts"] if row["model"] == model and row["pass"] == name]
+                assert [row["sample_id"] for row in group] == chosen_ids
+        for index in range(0, 40, 4):
+            for offset in range(2):
+                assert calls[index + offset][1]["messages"] == calls[index + offset + 2][1]["messages"]
         assert report["attempts"][0]["cost_basis"] == "provider_estimate"
-        assert report["attempts"][2]["reasoning_tokens"] == 100
-        assert report["attempts"][2]["cost_usd"] == pytest.approx((800 * 0.14 + 200 * 0.003 + 300 * 0.28) / 1e6)
-        assert report["summary"][0]["valid_pass_a"] == 10
-        assert report["summary"][0]["estimated_usd_1000_pass_a"] > 0
-        assert report["summary"][1]["total_usd"] is None
+        assert report["attempts"][1]["reasoning_tokens"] == 100
+        rate_cost = (800 * 0.14 + 200 * 0.003 + 300 * 0.28) / 1e6
+        assert report["attempts"][1]["cost_usd"] == pytest.approx(rate_cost)
+        assert all(row["valid"] == 10 for row in report["pass_summary"])
+        assert report["summary"][0]["estimated_usd_1000_dev"] == pytest.approx(100 * (0.001 + 19 * rate_cost))
     attempts = len(calls)
     at.run()
-    restarted = AppTest.from_file(str(APP_PATH))
+    restarted = AppTest.from_file(str(APP_PATH), default_timeout=120)
     restarted.session_state["workspace_view"] = "API Cost Pilot"
     restarted.run()
     assert not restarted.exception

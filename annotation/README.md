@@ -147,8 +147,14 @@ to estimate the cost for each model. The input assumption includes image tokens.
 
 Set `DEEPINFRA_API_KEY` in the app process environment or in the top level of your
 user-level Streamlit `%USERPROFILE%\.streamlit\secrets.toml` on Windows.
-**Run live pilot · up to 20 paid requests** sends the same 10 images and questions
-to both models using the Pass A prompt, codebook, taxonomy and JSON schema.
+For a custom secrets file, pass `--secrets.files "E:/Private/MMQA/secrets.toml"`
+as a Streamlit option before any app arguments.
+**Run live pilot · up to 40 paid requests** sends the same 10 images and questions
+to both models using the existing prompts, codebook sections, taxonomy and
+JSON schemas. Pass A is blind. The runner validates Pass A and persists it
+under the pilot's `records/` directory before loading the official Train
+reference for that model and ID. Pass B uses the same image and question, plus
+that reference. If Pass A fails, the report records Pass B as blocked.
 The app verifies the frozen dataset and selected images against the recorded
 Train image hashes before it sends any requests. The organizer allows hosted
 open-weight inference for this non-commercial research dataset.
@@ -156,15 +162,20 @@ open-weight inference for this non-commercial research dataset.
 [Dataset card](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/blob/main/README.md)
 
 The one-time run is reserved on disk under `results/annotation/api_cost_pilot/live/`.
-It stops on a transport, HTTP or model identity error. Refresh to view saved
+An existing reservation or earlier Pass A-only report blocks another pilot.
+The pilot stops on a transport, HTTP or model identity error. Refresh to view saved
 progress and download `run.json` and `attempts.csv`. The JSON records dispatch
 reservations, so an interrupted request may have an unknown outcome or cost.
-Each request uses at most 1,024 output tokens with the provider's default
-reasoning behavior. The cost report uses DeepInfra's `usage.estimated_cost`
-when available, or standard list rates checked on 2026-12-11. If the cache count
-is unavailable, the list-rate estimate assumes a cache miss. The projection
-uses one model for 1,000 Pass A samples and excludes GPU fees. It is shown when
-all 10 outputs validate and their costs are available.
+Output caps are 1,024 tokens for Pass A and 2,048 for Pass B, with the provider's
+default reasoning behavior. Costs use DeepInfra's `usage.estimated_cost` when
+available or standard list rates checked on 2026-12-11. If the cache count is
+unavailable, the list-rate calculation assumes a cache miss. Failure costs
+appear in the report where available.
+
+For each model, the projected cost for 1,000 Dev samples is 1,000 times the mean
+combined cost of a validated A+B pair. This projection needs all 10 pairs and
+known costs for both passes. It estimates one model and excludes GPU fees.
+Train and Dev may differ in image sizes, reference lengths and token usage.
 [MiMo API](https://deepinfra.com/XiaomiMiMo/MiMo-V2.6-Flash/api) ·
 [Qwen API](https://deepinfra.com/Qwen/Qwen3.5-397B-A17B/api)
 
