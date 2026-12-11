@@ -1038,21 +1038,24 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert json["max_tokens"] == pilot.MAX_TOKENS[name] and json["temperature"] == 0 and not json["stream"]
         assert json["reasoning_effort"] == "none"
         response_format = json["response_format"]
+        assert response_format["type"] == "json_schema"
+        structured = response_format["json_schema"]
+        assert structured["name"] == f"mmcultureqa_pass_{name}" and structured["strict"] is True
+        schema = structured["schema"]
+        assert "sample_id" not in schema["properties"] and schema["additionalProperties"] is False
+        assert "if" not in schema and "allOf" not in schema
         system, user = json["messages"]
         assert system["content"].startswith(f"MMCultureQA English MENA | Taxonomy 0.2 | Pass {name.upper()}")
         content = user["content"]
         assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
         if name == "a":
-            assert response_format == {"type": "json_object"}
+            assert {"domain", "subcategory", "skills"} <= set(schema["required"])
+            assert "visual_perception" in schema["properties"]["skills"]["items"]["enum"]
             assert len(content) == 2 and "SENTINEL_REF_SECRET" not in repr(json)
             assert "## Reference claims and answerability" not in system["content"]
             reference_answer = None
         else:
-            assert response_format["type"] == "json_schema"
-            schema = response_format["json_schema"]["schema"]
-            assert response_format["json_schema"]["strict"] is True
-            assert "required_claims" in schema["required"] and "sample_id" not in schema["properties"]
-            assert "if" not in schema and schema["additionalProperties"] is False
+            assert "required_claims" in schema["required"]
             assert "## Reference claims and answerability" in system["content"]
             assert refs[-1][:2] == (json["model"], last["sample_id"])
             reference_answer = refs[-1][2]
@@ -1073,9 +1076,9 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         if scenario == "unauthorized" or (scenario == "partial" and len(calls) == 3):
             usage = {}
         answer = FakeClient().complete(pass_name=name, sample={"reference_answer": reference_answer})
+        Draft202012Validator.check_schema(schema)
+        Draft202012Validator(schema).validate(json_lib.loads(answer))
         if name == "b":
-            Draft202012Validator.check_schema(schema)
-            Draft202012Validator(schema).validate(json_lib.loads(answer))
             mimo_b_count = sum(row["model"] == pilot.MODELS[0] and row["pass"] == "B" for row, _ in calls)
             if scenario == "partial" and json["model"] == pilot.MODELS[0]:
                 if mimo_b_count == 1:
@@ -1085,7 +1088,11 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
                     bad["required_claims"][0]["support"] = reference_answer
                     answer = json_lib.dumps(bad)
         if scenario == "partial" and len(calls) == 1:
-            answer = "{}"
+            # This record passes the projected schema but violates the full domain/subcategory rule.
+            bad = json_lib.loads(answer)
+            bad["domain"] = "architecture"
+            Draft202012Validator(schema).validate(bad)
+            answer = json_lib.dumps(bad)
         response._content = store_mod.canonical_json({
             "model": json["model"], "usage": usage,
             "choices": [{"finish_reason": "stop", "message": {"content": answer}}],
@@ -1144,7 +1151,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     assert report["attempt_cap"] == 40
     assert report["passes"] == ["A", "B"]
     assert report["reasoning_effort"] == "none"
-    assert report["response_format_by_pass"] == {"a": "json_object", "b": "json_schema"}
+    assert report["response_format_by_pass"] == {"a": "json_schema", "b": "json_schema"}
     if scenario in {"unauthorized", "transport"}:
         assert len(calls) == 1 and not refs
         assert report["status"] == "stopped"
@@ -1153,6 +1160,9 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert report["skipped"][0]["status"] == "blocked_by_pass_a"
     elif scenario == "partial":
         assert len(calls) == 39 and len(refs) == 19
+        assert report["attempts"][0]["status"] == "invalid_pass_a"
+        assert report["attempts"][0]["diagnostic"] == "schema_validation"
+        assert (calls[0][0]["model"], calls[0][0]["sample_id"]) not in [ref[:2] for ref in refs]
         assert report["skipped"][0]["status"] == "blocked_by_pass_a"
         assert report["skipped"][0]["attempted"] is False
         mimo, qwen = report["summary"]
@@ -1206,7 +1216,8 @@ def test_pilot_flags_reasoning_only_truncation(tmp_path):
         "choices": [{"finish_reason": "length", "message": {"content": None}}],
     }
     path = tmp_path / "pass_a.json"
-    result, stop = pilot._request(session, "synthetic-key", pilot.MODELS[1], "sample", "a", [], {}, path)
+    schemas = load_protocol_snapshot().schemas
+    result, stop = pilot._request(session, "synthetic-key", pilot.MODELS[1], "sample", "a", [], schemas, path)
     assert result["status"] == "output_limit" and result["diagnostic"] == "reasoning_consumed_output"
     assert result["reasoning_tokens"] == 1024 and not stop and not path.exists()
     assert session.post.call_count == 1

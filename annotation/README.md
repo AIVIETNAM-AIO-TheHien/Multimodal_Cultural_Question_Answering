@@ -170,8 +170,8 @@ The pilot stops on a transport, HTTP or model identity error. Refresh to view sa
 progress and download `run.json` and `attempts.csv`. The JSON records dispatch
 reservations, so an interrupted request may have an unknown outcome or cost.
 The pilot requests `reasoning_effort: "none"` for both models. Output caps are
-1,024 tokens for A and 2,048 for B. Pass B requests strict `json_schema`
-decoding for its fields and types. The full protocol schema still validates
+1,024 tokens for A and 2,048 for B. Both passes request strict `json_schema`
+decoding for their fields and types. The full protocol schema still validates
 each record locally, including uniqueness and conditional requirements.
 Failure diagnostics record the JSON/response category or trusted schema
 paths and keywords. The reports omit rejected model content.

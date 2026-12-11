@@ -40,7 +40,7 @@ ATTEMPT_CAP = 40
 MAX_TOKENS = {"a": 1024, "b": 2048}
 TEMPERATURE = 0
 REASONING_EFFORT = "none"
-RESPONSE_FORMAT = {"a": "json_object", "b": "json_schema"}
+RESPONSE_FORMAT = dict.fromkeys(PASSES, "json_schema")
 RATE_DATE = "2026-12-11"
 RATES = dict(zip(MODELS, (
     {"input": 0.14, "cached_input": 0.003, "output": 0.28},
@@ -99,7 +99,7 @@ def _model_schema(schema):
 
 def _decoding_schema(schema):
     # Decode the structural subset and enforce the full protocol schema locally.
-    local_only = {"$schema", "title", "if", "then", "else", "pattern", "uniqueItems"}
+    local_only = {"$schema", "title", "allOf", "if", "then", "else", "pattern", "uniqueItems"}
     result = {key: value for key, value in schema.items() if key not in local_only}
     if "properties" in result:
         result["properties"] = {key: _decoding_schema(value) for key, value in result["properties"].items()}
@@ -108,6 +108,13 @@ def _decoding_schema(schema):
     if "anyOf" in result:
         result["anyOf"] = [_decoding_schema(value) for value in result["anyOf"]]
     return result
+
+
+def _strict_response_format(name, schema):
+    return {"type": RESPONSE_FORMAT[name], "json_schema": {
+        "name": f"mmcultureqa_pass_{name}", "strict": True,
+        "schema": _decoding_schema(_model_schema(schema)),
+    }}
 
 
 def _system_message(protocol, name):
@@ -178,12 +185,7 @@ def _usage(model, raw):
 
 
 def _request(session, api_key, model, sample_id, name, messages, schemas, path):
-    response_format = {"type": RESPONSE_FORMAT[name]}
-    if name == "b":
-        response_format["json_schema"] = {
-            "name": "mmcultureqa_pass_b", "strict": True,
-            "schema": _decoding_schema(_model_schema(schemas[name])),
-        }
+    response_format = _strict_response_format(name, schemas[name])
     start = perf_counter()
     try:
         response = session.post(
@@ -238,10 +240,11 @@ def _request(session, api_key, model, sample_id, name, messages, schemas, path):
             **details, "status": f"invalid_pass_{name}", "diagnostic": "schema_validation",
             "schema_violations": violations,
         }, False
-    try:
-        _publish_json(path, record)
-    except OSError:
-        return {**details, "status": "local_write_error"}, True
+    if path is not None:
+        try:
+            _publish_json(path, record)
+        except OSError:
+            return {**details, "status": "local_write_error"}, True
     return {**details, "status": f"valid_pass_{name}"}, False
 
 
@@ -264,7 +267,7 @@ def _attempt_summary(rows):
     }
 
 
-def summarize(attempts):
+def summarize(attempts, planned_samples=SAMPLE_COUNT):
     summary, pass_summary = [], []
     for model in MODELS:
         rows = [row for row in attempts if row["model"] == model]
@@ -277,7 +280,7 @@ def summarize(attempts):
             }
             pass_summary.append({
                 "model": model, "pass": name.upper(), **_attempt_summary(pass_rows),
-                "not_attempted": SAMPLE_COUNT - len(pass_rows),
+                "not_attempted": planned_samples - len(pass_rows),
             })
         first, second = valid_by_pass["a"], valid_by_pass["b"]
         paired_ids = first.keys() & second.keys()
@@ -285,7 +288,7 @@ def summarize(attempts):
             first[sample_id] + second[sample_id] for sample_id in sorted(paired_ids)
             if first[sample_id] is not None and second[sample_id] is not None
         ]
-        mean = sum(pair_costs) / SAMPLE_COUNT if len(pair_costs) == SAMPLE_COUNT else None
+        mean = sum(pair_costs) / SAMPLE_COUNT if planned_samples == len(pair_costs) == SAMPLE_COUNT else None
         summary.append({
             "model": model, **_attempt_summary(rows),
             "paired_complete": len(paired_ids),
@@ -297,7 +300,7 @@ def summarize(attempts):
 
 
 def _write_reports(directory, report):
-    report["summary"], report["pass_summary"] = summarize(report["attempts"])
+    report["summary"], report["pass_summary"] = summarize(report["attempts"], len(report["sample_ids"]))
     _publish_json(directory / "run.json", report)
     temp_csv = directory / "attempts.csv.tmp"
     with temp_csv.open("w", newline="", encoding="utf-8") as file:
@@ -315,9 +318,11 @@ def _write_reports(directory, report):
     temp_csv.replace(directory / "attempts.csv")
 
 
-def _run_sample(session, api_key, dataset, protocol, directory, report, system, sample_id, model, sample, progress):
+def _run_sample(session, api_key, dataset, protocol, directory, report, system, sample_id, model, sample, progress,
+                *, scratch_records=None):
     image, blind_content = sample
-    pair_dir = directory / "records" / model / SPLIT / sha256_bytes(sample_id.encode("utf-8"))
+    records_root = directory / "records" if scratch_records is None else scratch_records
+    pair_dir = records_root / model / SPLIT / sha256_bytes(sample_id.encode("utf-8"))
     for name in PASSES:
         row = {
             "split": SPLIT, "seed": report["seed"], "sample_id": sample_id, "model": model,
@@ -342,10 +347,12 @@ def _run_sample(session, api_key, dataset, protocol, directory, report, system, 
 
         report["attempts"].append(row)
         _write_reports(directory, report)
+        # A still needs a persisted validation gate in a metadata-only smoke.
+        record_path = None if name == "b" and scratch_records is not None else pair_dir / f"pass_{name}.json"
         result, stop = _request(
             session, api_key, model, sample_id, name,
             [system[name], {"role": "user", "content": content}],
-            protocol.schemas, pair_dir / f"pass_{name}.json",
+            protocol.schemas, record_path,
         )
         row.update(result)
         invalid = row["status"] != f"valid_pass_{name}"
@@ -476,7 +483,7 @@ def render_pilot(dataset, manifest, protocol):
         ], hide_index=True)
         st.caption(f"Standard rates checked {RATE_DATE}. Preview assumes a cache miss. "
                    "Output caps per request are 1,024 tokens for Pass A and 2,048 for Pass B.")
-    st.caption("Reasoning disabled by request for both models. Pass B uses a structured JSON response.")
+    st.caption("Reasoning disabled by request for both models. Both passes use strict structured JSON.")
     api_key = _api_key()
     if not api_key:
         st.info("Set DEEPINFRA_API_KEY in the environment or top-level Streamlit secrets.")

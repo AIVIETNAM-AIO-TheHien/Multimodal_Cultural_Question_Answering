@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 from PIL import Image, ImageDraw
 
 from annotation.api_cost_pilot import (
-    TEMPERATURE, _attempt_summary, _decoding_schema, _model_schema, _system_message, _usage,
+    TEMPERATURE, _attempt_summary, _strict_response_format, _system_message, _usage,
 )
 from annotation.runner import FakeClient, _decode_record, _validate_record
 from annotation.store import canonical_json, sha256_bytes, strict_loads
@@ -118,12 +118,7 @@ def run_mock(protocol, stage, snapshot, snapshot_sha256):
             or tuple(fields) != DEMO_FIELDS or any(set(label) != set(fields) for label in labels.values())):
         raise ValueError("Expected the fixed synthetic Train IDs and demo label fields.")
 
-    provider_schema = _model_schema(protocol.schemas["a"])
-    # Pass A's allOf contains cross-field rules enforced by the original local schema.
-    provider_schema.pop("allOf", None)
-    strict_format = {"type": "json_schema", "json_schema": {
-        "name": "mmcultureqa_pass_a", "strict": True, "schema": _decoding_schema(provider_schema),
-    }}
+    strict_format = _strict_response_format("a", protocol.schemas["a"])
     system = {"role": "system", "content": _system_message(protocol, "a")}
     attempts, pairs = [], []
     for position, sample_id in enumerate(SAMPLE_IDS[:sample_count]):
