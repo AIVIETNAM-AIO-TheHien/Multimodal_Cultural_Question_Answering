@@ -24,7 +24,6 @@ from annotation.store import (
     AnnotationStore,
     AnnotationStoreError,
     AuditGateError,
-    BATCH_LABELS,
     BATCH_ORDER,
     BLIND_SAFE_PASS_A_EXAMPLE,
     DEFAULT_DATA_DIR,
@@ -72,7 +71,51 @@ _PASS_B_STATE_KEYS: tuple[str, ...] = (
     "export_bundle",
 )
 _PASS_B_KEY_PREFIXES: tuple[str, ...] = ("b_", "pass_b_", "ref_")
-_BATCH_DISPLAY_LABELS: dict[str, str] = {**BATCH_LABELS, "audit": "Human Audit"}
+_BATCH_DISPLAY_LABELS = {
+    "pilot_round_1": "Pilot vòng 1 · Train",
+    "pilot_round_2": "Pilot vòng 2 · Train",
+    "audit": "Human Audit · Train + Dev",
+}
+_WORKSPACE_LABELS = {
+    "Annotation": "Gán nhãn thủ công",
+    "Guide": "Hướng dẫn",
+    "API Cost Pilot": "API Cost Pilot · Ước tính chi phí",
+    "Qwen Reasoning Pilot": "Qwen Reasoning Pilot · Mock",
+}
+_VI_TAXONOMY_LABELS = {
+    "food_beverage": "Ẩm thực và đồ uống", "clothing": "Trang phục",
+    "architecture": "Kiến trúc", "religion_rituals": "Tôn giáo và nghi lễ",
+    "arts_crafts": "Nghệ thuật và thủ công", "everyday_life": "Đời sống",
+    "other_or_unknown": "Khác hoặc chưa xác định",
+    "dish_beverage": "Món ăn hoặc đồ uống", "ingredients_preparation": "Nguyên liệu và chế biến",
+    "utensils_serving": "Dụng cụ và cách phục vụ", "garments_headwear": "Quần áo và đồ đội đầu",
+    "jewelry_accessories": "Trang sức và phụ kiện", "building_landmark": "Công trình và địa danh",
+    "features_materials": "Chi tiết và vật liệu", "urban_infrastructure": "Hạ tầng đô thị",
+    "ritual_festival": "Nghi lễ và lễ hội", "sacred_objects_symbols": "Vật phẩm và biểu tượng thiêng",
+    "fine_art_heritage": "Mỹ thuật và di sản", "crafts_materials": "Kỹ nghệ và vật liệu",
+    "performance": "Nghệ thuật biểu diễn", "transport_commerce": "Giao thông và thương mại",
+    "sports_public_events": "Thể thao và sự kiện công cộng", "daily_life_landscape": "Sinh hoạt và cảnh quan",
+    "out_of_scope": "Ngoài phạm vi", "unknown": "Chưa xác định",
+    "identification": "Nhận diện", "description": "Mô tả", "location": "Vị trí hoặc xuất xứ",
+    "explanation": "Giải thích", "comparison": "So sánh", "other": "Khác",
+    "visual_perception": "Quan sát ảnh", "entity_recognition": "Nhận diện thực thể",
+    "cultural_historical_geographical_knowledge": "Kiến thức văn hóa, lịch sử, địa lý",
+    "reasoning": "Suy luận", "direct_visual": "Dấu hiệu trực tiếp trong ảnh",
+    "readable_text": "Chữ đọc được", "question_provided": "Thông tin trong câu hỏi",
+    "external_knowledge": "Kiến thức bên ngoài", "insufficient_or_conflicting": "Thiếu hoặc mâu thuẫn",
+    "question": "Câu hỏi", "diagnostic_visual": "Dấu hiệu hình ảnh đủ đặc trưng",
+    "named_entity": "Thực thể có tên", "none": "Không có",
+    "photo": "Ảnh chụp", "archival_image": "Ảnh tư liệu", "document_or_graphic": "Tài liệu hoặc đồ họa",
+    "composite": "Ảnh ghép", "small_or_unreadable_text": "Chữ nhỏ hoặc khó đọc",
+    "watermark": "Watermark", "low_quality": "Chất lượng thấp",
+    "name": "Tên", "list": "Danh sách", "attribute": "Thuộc tính", "number": "Số lượng", "mixed": "Kết hợp",
+    "answerable": "Trả lời được", "partially_answerable": "Trả lời được một phần",
+    "requires_external_knowledge": "Cần kiến thức bên ngoài", "unanswerable": "Không trả lời được",
+    "none_observed": "Chưa thấy dấu hiệu bất định", "hedged_or_ambiguous": "Dè dặt hoặc mơ hồ",
+    "unsupported_detail": "Chi tiết thiếu căn cứ", "conflicting": "Mâu thuẫn",
+    "missing_or_unusable": "Thiếu hoặc không dùng được",
+    "grounded": "Có căn cứ", "external_needed": "Cần đối chiếu bên ngoài", "unsupported": "Thiếu căn cứ",
+}
 
 
 @dataclass(frozen=True)
@@ -238,30 +281,30 @@ def crop_zoom_image(
     return cropped, box
 
 
-def _format_code(labels: Mapping[str, str], code: str | None, placeholder: str = "-- Select --") -> str:
+def _format_code(labels: Mapping[str, str], code: str | None, placeholder: str = "— Chọn —") -> str:
     if code is None:
         return placeholder
-    return f"{labels.get(code, code)} ({code})"
+    return f"{_VI_TAXONOMY_LABELS.get(code, labels.get(code, code))} ({code})"
 
 
 def _format_domain(domains: Mapping[str, Mapping[str, Any]], code: str | None) -> str:
     if code is None:
-        return "-- Select domain --"
-    return f"{domains[code]['label']} ({code})"
+        return "— Chọn lĩnh vực —"
+    return _format_code({code: domains[code]["label"]}, code)
 
 
 def _sample_status_tag(status_pair: Mapping[str, str | None]) -> str:
     a_st = status_pair.get("A")
     b_st = status_pair.get("B")
     if a_st == "completed" and b_st == "completed":
-        return "Completed"
+        return "Hoàn tất"
     if a_st == "completed" and b_st == "draft":
-        return "Pass B draft"
+        return "Bản nháp Pass B"
     if a_st == "completed":
-        return "Pass A locked"
+        return "Pass A đã khóa"
     if a_st == "draft":
-        return "Pass A draft"
-    return "Not started"
+        return "Bản nháp Pass A"
+    return "Chưa bắt đầu"
 
 
 def _ensure_session_defaults(runtime: AppRuntime, state: MutableMapping[str, Any]) -> None:
@@ -458,14 +501,14 @@ def _render_image_viewer(image_path: Path, sample_id: str) -> None:
     try:
         img = load_exif_corrected_image(image_path)
     except Exception as exc:
-        st.error(f"Failed to load image: {exc}")
+        st.error(f"Không tải được ảnh ({exc})")
         return
 
     w, h = img.size
     ctrl1, ctrl2, ctrl3, ctrl4 = st.columns([2.2, 1.3, 1.3, 1.3])
     with ctrl1:
         mode = st.radio(
-            "Image view",
+            "Chế độ xem ảnh",
             options=["Fit to workspace", "Native 1:1", "Zoom & Crop"],
             horizontal=True,
             key=f"img_mode__{sample_id}",
@@ -479,9 +522,9 @@ def _render_image_viewer(image_path: Path, sample_id: str) -> None:
                 key=f"img_zoom__{sample_id}",
             )
         with ctrl3:
-            pan_x = st.slider("Pan X (%)", min_value=0, max_value=100, value=50, key=f"img_pan_x__{sample_id}")
+            pan_x = st.slider("Dịch ngang (%)", min_value=0, max_value=100, value=50, key=f"img_pan_x__{sample_id}")
         with ctrl4:
-            pan_y = st.slider("Pan Y (%)", min_value=0, max_value=100, value=50, key=f"img_pan_y__{sample_id}")
+            pan_y = st.slider("Dịch dọc (%)", min_value=0, max_value=100, value=50, key=f"img_pan_y__{sample_id}")
         cropped, box = crop_zoom_image(img, zoom=float(zoom), pan_x=pan_x / 100.0, pan_y=pan_y / 100.0)
         st.image(
             cropped,
@@ -527,11 +570,11 @@ def _render_write_error_banner(
         )
         c1, c2 = st.columns(2)
         with c1:
-            if st.button("Reload latest from DB", key=f"err_reload__{sample_id}__{pass_name}"):
+            if st.button("Tải bản mới nhất từ SQLite", key=f"err_reload__{sample_id}__{pass_name}"):
                 _load_sample_state_from_db(runtime, state, sample_id)
                 st.rerun()
         with c2:
-            if st.button("Retry saving my edits onto latest version", key=f"err_force__{sample_id}__{pass_name}"):
+            if st.button("Thử lưu chỉnh sửa lên phiên bản mới nhất", key=f"err_force__{sample_id}__{pass_name}"):
                 latest = runtime.store.get_record(sample_id, pass_name)
                 if pass_name == "A" and latest is not None and latest.status == "completed":
                     state["write_error"] = {
@@ -556,7 +599,7 @@ def _render_write_error_banner(
     else:
         c1, c2 = st.columns(2)
         with c1:
-            if st.button("Retry save", key=f"err_retry__{sample_id}__{pass_name}"):
+            if st.button("Thử lưu lại", key=f"err_retry__{sample_id}__{pass_name}"):
                 if _attempt_save_draft(
                     runtime,
                     state,
@@ -567,7 +610,7 @@ def _render_write_error_banner(
                 ):
                     st.rerun()
         with c2:
-            if st.button("Discard unsaved edits & reload", key=f"err_discard__{sample_id}__{pass_name}"):
+            if st.button("Bỏ chỉnh sửa chưa lưu và tải lại", key=f"err_discard__{sample_id}__{pass_name}"):
                 _load_sample_state_from_db(runtime, state, sample_id)
                 st.rerun()
 
@@ -594,24 +637,24 @@ def _render_pass_a_workspace(
     # Pass A strictly projects only (id, image, question) via prepare_input("a", row).
     pass_a_input = runtime.repo.load_pass_a_input(sample_id, item.split)
 
-    st.subheader("Pass A — Blind Image & Question Assessment")
-    st.caption("Reference answers, model predictions, and sampling strata are inaccessible during Pass A.")
+    st.subheader("Pass A — Gán nhãn từ ảnh và câu hỏi (blind)")
+    st.caption("Pass A chỉ dùng ảnh và câu hỏi. Đáp án tham chiếu, dự đoán model và tầng lấy mẫu đều được ẩn.")
 
     _render_image_viewer(pass_a_input["image_path"], sample_id)
 
-    st.markdown("**Question (literal source text)**")
+    st.markdown("**Câu hỏi (nguyên văn)**")
     st.text(pass_a_input["question"])
 
     draft = copy.deepcopy(state["pass_a_draft"])
     form_col, guide_col = st.columns([1.35, 1.0])
 
     with form_col:
-        st.markdown("### Pass A Annotation Form")
+        st.markdown("### Biểu mẫu Pass A")
 
         domain_opts = [None, *list(domains.keys())]
         cur_domain = draft.get("domain") if draft.get("domain") in domains else None
         domain = st.selectbox(
-            "Domain *",
+            "Domain · Lĩnh vực *",
             options=domain_opts,
             index=domain_opts.index(cur_domain),
             format_func=lambda c: _format_domain(domains, c),
@@ -623,18 +666,18 @@ def _render_pass_a_workspace(
             sub_opts = [None, *list(sub_map.keys())]
             cur_sub = draft.get("subcategory") if draft.get("subcategory") in sub_map else None
             subcategory = st.selectbox(
-                "Subcategory *",
+                "Subcategory · Nhóm con *",
                 options=sub_opts,
                 index=sub_opts.index(cur_sub),
-                format_func=lambda c: _format_code(sub_map, c, "-- Select subcategory --"),
+                format_func=lambda c: _format_code(sub_map, c, "— Chọn nhóm con —"),
                 key=f"a_sub__{sample_id}__{gen}__{domain}",
             )
         else:
             st.selectbox(
-                "Subcategory *",
+                "Subcategory · Nhóm con *",
                 options=[None],
                 index=0,
-                format_func=lambda _: "Select a domain first",
+                format_func=lambda _: "Chọn lĩnh vực trước",
                 disabled=True,
                 key=f"a_sub_disabled__{sample_id}__{gen}",
             )
@@ -643,23 +686,23 @@ def _render_pass_a_workspace(
         intent_opts = [None, *list(intents.keys())]
         cur_ip = draft.get("intent_primary") if draft.get("intent_primary") in intents else None
         intent_primary = st.selectbox(
-            "Primary intent *",
+            "Intent chính *",
             options=intent_opts,
             index=intent_opts.index(cur_ip),
-            format_func=lambda c: _format_code(intents, c, "-- Select primary intent --"),
+            format_func=lambda c: _format_code(intents, c, "— Chọn intent chính —"),
             key=f"a_intent_primary__{sample_id}__{gen}",
         )
 
         compound_opts = [None, False, True]
         cur_comp = draft.get("compound") if draft.get("compound") in {False, True} else None
         compound = st.selectbox(
-            "Compound question (multiple independent asks)? *",
+            "Câu hỏi ghép (nhiều yêu cầu độc lập)? *",
             options=compound_opts,
             index=compound_opts.index(cur_comp),
             format_func=lambda v: (
-                "-- Select --"
+                "— Chọn —"
                 if v is None
-                else ("Yes — multiple independent asks" if v else "No — single ask")
+                else ("Có — nhiều yêu cầu độc lập" if v else "Không — một yêu cầu")
             ),
             key=f"a_compound__{sample_id}__{gen}",
         )
@@ -668,25 +711,25 @@ def _render_pass_a_workspace(
             sec_opts = [None, *[c for c in intents if c != intent_primary]]
             cur_sec = draft.get("intent_secondary") if draft.get("intent_secondary") in sec_opts else None
             intent_secondary = st.selectbox(
-                "Secondary intent (first distinct later intent, or none)",
+                "Intent phụ (intent khác đầu tiên tiếp theo, hoặc không có)",
                 options=sec_opts,
                 index=sec_opts.index(cur_sec),
-                format_func=lambda c: _format_code(intents, c, "None (same intent repeated)"),
+                format_func=lambda c: _format_code(intents, c, "Không có (lặp cùng intent)"),
                 key=f"a_intent_secondary__{sample_id}__{gen}__{intent_primary}",
             )
         else:
             st.selectbox(
-                "Secondary intent",
+                "Intent phụ",
                 options=[None],
                 index=0,
-                format_func=lambda _: "Not applicable unless compound is Yes",
+                format_func=lambda _: "Chỉ áp dụng cho câu hỏi ghép",
                 disabled=True,
                 key=f"a_intent_sec_disabled__{sample_id}__{gen}",
             )
             intent_secondary = None
 
         selected_skills = st.multiselect(
-            "Required skills (select each necessary skill; empty allowed if unresolved)",
+            "Kỹ năng cần thiết (có thể để trống nếu chưa xác định)",
             options=list(skills.keys()),
             default=[s for s in (draft.get("skills") or []) if s in skills],
             format_func=lambda c: _format_code(skills, c),
@@ -694,7 +737,7 @@ def _render_pass_a_workspace(
         )
 
         selected_evidence = st.multiselect(
-            "Observable evidence / anticipated corroboration * (at least one)",
+            "Evidence quan sát được hoặc cần đối chiếu * (ít nhất một)",
             options=list(evidence_labels.keys()),
             default=[e for e in (draft.get("evidence") or []) if e in evidence_labels],
             format_func=lambda c: _format_code(evidence_labels, c),
@@ -702,36 +745,36 @@ def _render_pass_a_workspace(
         )
 
         evidence_notes = st.text_area(
-            "Evidence notes * (specific cues, text, gaps, or reasoning premises)",
+            "Ghi chú evidence * (dấu hiệu, chữ, chỗ thiếu hoặc tiền đề suy luận)",
             value=str(draft.get("evidence_notes") or ""),
             key=f"a_evidence_notes__{sample_id}__{gen}",
         )
 
-        st.markdown("#### Country attribution")
+        st.markdown("#### Quy thuộc quốc gia")
         raw_country = draft.get("country") or {}
         csrc_opts = [None, *list(country_sources.keys())]
         cur_csrc = raw_country.get("source") if raw_country.get("source") in country_sources else None
         country_source = st.selectbox(
-            "Country attribution source *",
+            "Nguồn quy thuộc quốc gia *",
             options=csrc_opts,
             index=csrc_opts.index(cur_csrc),
-            format_func=lambda c: _format_code(country_sources, c, "-- Select country source --"),
+            format_func=lambda c: _format_code(country_sources, c, "— Chọn nguồn quy thuộc —"),
             key=f"a_country_source__{sample_id}__{gen}",
         )
 
         if country_source not in (None, "none"):
             country_name = st.text_input(
-                "Country name (English) *",
+                "Tên quốc gia (tiếng Anh) *",
                 value=str(raw_country.get("name") or ""),
                 key=f"a_country_name__{sample_id}__{gen}",
             )
             country_attr = st.text_input(
-                "Attributed to (subject referent) *",
+                "Đối tượng được quy thuộc *",
                 value=str(raw_country.get("attributed_to") or ""),
                 key=f"a_country_attr__{sample_id}__{gen}",
             )
             country_basis = st.text_area(
-                "Country attribution basis *",
+                "Căn cứ quy thuộc *",
                 value=str(raw_country.get("basis") or ""),
                 key=f"a_country_basis__{sample_id}__{gen}",
             )
@@ -740,30 +783,30 @@ def _render_pass_a_workspace(
             country_attr = None
             country_basis = None
             if country_source == "none":
-                st.caption("No supported country attribution: name, attributed_to, and basis are stored as null.")
+                st.caption("Thiếu căn cứ quy thuộc quốc gia. Các trường name, attributed_to và basis được lưu là null.")
 
-        st.markdown("#### Image attributes")
+        st.markdown("#### Thuộc tính ảnh")
         raw_img = draft.get("image_attributes") or {}
         itype_opts = [None, *list(image_types.keys())]
         cur_itype = raw_img.get("type") if raw_img.get("type") in image_types else None
         image_type = st.selectbox(
-            "Image type *",
+            "Loại ảnh *",
             options=itype_opts,
             index=itype_opts.index(cur_itype),
-            format_func=lambda c: _format_code(image_types, c, "-- Select image type --"),
+            format_func=lambda c: _format_code(image_types, c, "— Chọn loại ảnh —"),
             key=f"a_img_type__{sample_id}__{gen}",
         )
 
         sc_mode_opts = [None, "count", "null"]
         cur_sc_mode = raw_img.get("subject_count_mode") if raw_img.get("subject_count_mode") in {"count", "null"} else None
         sc_mode = st.selectbox(
-            "Focal subject count *",
+            "Số chủ thể trọng tâm *",
             options=sc_mode_opts,
             index=sc_mode_opts.index(cur_sc_mode),
             format_func=lambda v: (
-                "-- Select --"
+                "— Chọn —"
                 if v is None
-                else ("Exact focal subject count (0+)" if v == "count" else "Undefined / uncountable (null)")
+                else ("Đếm chính xác (từ 0)" if v == "count" else "Không xác định hoặc không đếm được (null)")
             ),
             key=f"a_sc_mode__{sample_id}__{gen}",
         )
@@ -772,7 +815,7 @@ def _render_pass_a_workspace(
             cur_sc_val = raw_img.get("subject_count")
             init_sc = int(cur_sc_val) if isinstance(cur_sc_val, int) and not isinstance(cur_sc_val, bool) else None
             subject_count = st.number_input(
-                "Exact focal subject count *",
+                "Số lượng chính xác *",
                 min_value=0,
                 step=1,
                 value=init_sc,
@@ -782,7 +825,7 @@ def _render_pass_a_workspace(
             subject_count = None
 
         selected_flags = st.multiselect(
-            "Image quality / content flags (optional)",
+            "Cờ chất lượng hoặc nội dung ảnh (tùy chọn)",
             options=list(image_flags.keys()),
             default=[f for f in (raw_img.get("flags") or []) if f in image_flags],
             format_func=lambda c: _format_code(image_flags, c),
@@ -840,7 +883,7 @@ def _render_pass_a_workspace(
         st.divider()
         b1, b2 = st.columns(2)
         with b1:
-            if st.button("Save Pass A draft now", key=f"a_save_btn__{sample_id}__{gen}"):
+            if st.button("Lưu nháp Pass A", key=f"a_save_btn__{sample_id}__{gen}"):
                 if _attempt_save_draft(
                     runtime,
                     state,
@@ -849,9 +892,9 @@ def _render_pass_a_workspace(
                     draft=updated_draft,
                     force_save=True,
                 ):
-                    st.success("Pass A draft saved.")
+                    st.success("Đã lưu nháp Pass A.")
         with b2:
-            if st.button("Lock Pass A & Reveal Reference (Pass B)", type="primary", key=f"a_lock_btn__{sample_id}__{gen}"):
+            if st.button("Khóa Pass A và mở đáp án (Pass B)", type="primary", key=f"a_lock_btn__{sample_id}__{gen}"):
                 # Save draft first before stage transition.
                 if _attempt_save_draft(
                     runtime,
@@ -867,7 +910,7 @@ def _render_pass_a_workspace(
                     )
                     issues = validate_payload("a", canonical, runtime.protocol.schemas)
                     if issues:
-                        st.error("Cannot lock Pass A until all schema requirements pass:")
+                        st.error("Cần sửa các lỗi schema trước khi khóa Pass A.")
                         for msg in issues:
                             st.text(f"• {msg}")
                     else:
@@ -900,12 +943,12 @@ def _render_pass_a_workspace(
                             st.rerun()
 
     with guide_col:
-        st.markdown("### Codebook Excerpts (Pass A — Blind)")
+        st.markdown("### Trích codebook · Pass A (blind)")
         for idx, (heading, body) in enumerate(get_pass_a_codebook_sections(runtime.protocol.codebook_markdown)):
             with st.expander(heading, expanded=(idx == 1)):
                 st.markdown(body)
-        with st.expander("Blind-safe synthetic Pass A example", expanded=False):
-            st.caption("Vetted generic synthetic example (plain dish question, sourced from annotation/README.md):")
+        with st.expander("Ví dụ giả lập Pass A (blind)", expanded=False):
+            st.caption("Ví dụ giả lập về nhận diện món ăn từ annotation/README.md.")
             st.code(json.dumps(BLIND_SAFE_PASS_A_EXAMPLE, indent=2), language="json")
 
     nav_callback("A", updated_draft)
@@ -933,7 +976,7 @@ def _render_pass_b_workspace(
     rec_b_existing = runtime.store.get_record(sample_id, "B")
     is_completed_b = rec_b_existing is not None and rec_b_existing.status == "completed"
 
-    st.subheader("Pass B — Reference Claims & Answerability")
+    st.subheader("Pass B — Claim tham chiếu và khả năng trả lời")
     st.success(
         f"Pass A is durably locked & immutable (v{rec_a.version}, completed {rec_a.completed_at}, "
         f"active time {rec_a.elapsed_seconds:.1f}s)."
@@ -946,13 +989,13 @@ def _render_pass_b_workspace(
 
     _render_image_viewer(pass_b_input["image_path"], sample_id)
 
-    st.markdown("**Question (literal source text)**")
+    st.markdown("**Câu hỏi (nguyên văn)**")
     st.text(pass_b_input["question"])
 
-    st.markdown("**Reference answer (literal source text — Pass B only)**")
+    st.markdown("**Đáp án tham chiếu (nguyên văn, chỉ Pass B)**")
     ref_text = pass_b_input["reference_answer"]
     if ref_text == "":
-        st.text("<empty reference answer>")
+        st.text("<đáp án tham chiếu trống>")
     else:
         st.text(ref_text)
 
@@ -960,15 +1003,15 @@ def _render_pass_b_workspace(
     form_col, guide_col = st.columns([1.35, 1.0])
 
     with form_col:
-        st.markdown("### Pass B Annotation Form")
+        st.markdown("### Biểu mẫu Pass B")
 
         unc_opts = [None, *list(uncertainty_labels.keys())]
         cur_unc = draft.get("reference_uncertainty") if draft.get("reference_uncertainty") in uncertainty_labels else None
         reference_uncertainty = st.selectbox(
-            "Reference uncertainty *",
+            "Mức bất định của đáp án tham chiếu *",
             options=unc_opts,
             index=unc_opts.index(cur_unc),
-            format_func=lambda c: _format_code(uncertainty_labels, c, "-- Select reference uncertainty --"),
+            format_func=lambda c: _format_code(uncertainty_labels, c, "— Chọn mức bất định —"),
             disabled=is_completed_b,
             key=f"b_ref_unc__{sample_id}__{gen}",
         )
@@ -979,7 +1022,7 @@ def _render_pass_b_workspace(
                 "and Required claims may be empty."
             )
             st.selectbox(
-                "Answer type *",
+                "Loại câu trả lời *",
                 options=["unknown"],
                 index=0,
                 format_func=lambda c: _format_code(answer_types, c),
@@ -991,15 +1034,15 @@ def _render_pass_b_workspace(
             atype_opts = [None, *list(answer_types.keys())]
             cur_atype = draft.get("answer_type") if draft.get("answer_type") in answer_types else None
             answer_type = st.selectbox(
-                "Answer type *",
+                "Loại câu trả lời *",
                 options=atype_opts,
                 index=atype_opts.index(cur_atype),
-                format_func=lambda c: _format_code(answer_types, c, "-- Select answer type --"),
+                format_func=lambda c: _format_code(answer_types, c, "— Chọn loại câu trả lời —"),
                 disabled=is_completed_b,
                 key=f"b_ans_type__{sample_id}__{gen}",
             )
 
-        st.markdown("#### Required claims")
+        st.markdown("#### Claim bắt buộc")
         claims_list: list[dict[str, Any]] = list(draft.get("required_claims") or [])
         next_claim_id = int(draft.get("next_claim_row_id") or (len(claims_list) + 1))
 
@@ -1013,17 +1056,17 @@ def _render_pass_b_workspace(
                 with hcol1:
                     st.markdown(f"**Claim #{idx}** (row {rid})")
                 with hcol2:
-                    if not is_completed_b and st.button("Remove", key=f"b_claim_rm__{sample_id}__{gen}__{rid}"):
+                    if not is_completed_b and st.button("Xóa", key=f"b_claim_rm__{sample_id}__{gen}__{rid}"):
                         remove_claim_id = rid
 
                 c_text = st.text_input(
-                    "Claim proposition *",
+                    "Nội dung claim *",
                     value=str(claim_row.get("claim") or ""),
                     disabled=is_completed_b,
                     key=f"b_claim_text__{sample_id}__{gen}__{rid}",
                 )
                 c_ev = st.multiselect(
-                    "Claim evidence * (at least one)",
+                    "Evidence của claim * (ít nhất một)",
                     options=list(evidence_labels.keys()),
                     default=[e for e in (claim_row.get("evidence") or []) if e in evidence_labels],
                     format_func=lambda c: _format_code(evidence_labels, c),
@@ -1033,15 +1076,15 @@ def _render_pass_b_workspace(
                 sup_opts = [None, *list(support_labels.keys())]
                 cur_sup = claim_row.get("support") if claim_row.get("support") in support_labels else None
                 c_sup = st.selectbox(
-                    "Claim support *",
+                    "Mức evidence hỗ trợ claim *",
                     options=sup_opts,
                     index=sup_opts.index(cur_sup),
-                    format_func=lambda c: _format_code(support_labels, c, "-- Select support --"),
+                    format_func=lambda c: _format_code(support_labels, c, "— Chọn mức hỗ trợ —"),
                     disabled=is_completed_b,
                     key=f"b_claim_sup__{sample_id}__{gen}__{rid}",
                 )
                 c_notes = st.text_area(
-                    "Claim notes * (cues, missing claims, or contradictions)",
+                    "Ghi chú claim * (dấu hiệu, phần thiếu hoặc mâu thuẫn)",
                     value=str(claim_row.get("notes") or ""),
                     disabled=is_completed_b,
                     key=f"b_claim_notes__{sample_id}__{gen}__{rid}",
@@ -1062,7 +1105,7 @@ def _render_pass_b_workspace(
         add_claim_clicked = (
             False
             if is_completed_b
-            else st.button("+ Add required claim", key=f"b_claim_add__{sample_id}__{gen}")
+            else st.button("+ Thêm claim bắt buộc", key=f"b_claim_add__{sample_id}__{gen}")
         )
         if add_claim_clicked:
             updated_claims.append(
@@ -1076,7 +1119,7 @@ def _render_pass_b_workspace(
             )
             next_claim_id += 1
 
-        st.markdown("#### Extra reference details (optional incidental elaborations)")
+        st.markdown("#### Chi tiết tham chiếu bổ sung (tùy chọn)")
         extras_list: list[dict[str, Any]] = list(draft.get("extra_reference_details") or [])
         next_extra_id = int(draft.get("next_extra_row_id") or (len(extras_list) + 1))
         updated_extras: list[dict[str, Any]] = []
@@ -1093,7 +1136,7 @@ def _render_pass_b_workspace(
                     key=f"b_extra_text__{sample_id}__{gen}__{erid}",
                 )
             with ecol2:
-                if not is_completed_b and st.button("Remove", key=f"b_extra_rm__{sample_id}__{gen}__{erid}"):
+                if not is_completed_b and st.button("Xóa", key=f"b_extra_rm__{sample_id}__{gen}__{erid}"):
                     remove_extra_id = erid
             updated_extras.append({"row_id": erid, "text": etext})
 
@@ -1103,7 +1146,7 @@ def _render_pass_b_workspace(
         add_extra_clicked = (
             False
             if is_completed_b
-            else st.button("+ Add extra reference detail", key=f"b_extra_add__{sample_id}__{gen}")
+            else st.button("+ Thêm chi tiết bổ sung", key=f"b_extra_add__{sample_id}__{gen}")
         )
         if add_extra_clicked:
             updated_extras.append({"row_id": next_extra_id, "text": ""})
@@ -1112,16 +1155,16 @@ def _render_pass_b_workspace(
         ans_opts = [None, *list(answerability_labels.keys())]
         cur_ans = draft.get("answerability") if draft.get("answerability") in answerability_labels else None
         answerability = st.selectbox(
-            "Question answerability (from image & question) *",
+            "Khả năng trả lời từ ảnh và câu hỏi *",
             options=ans_opts,
             index=ans_opts.index(cur_ans),
-            format_func=lambda c: _format_code(answerability_labels, c, "-- Select answerability --"),
+            format_func=lambda c: _format_code(answerability_labels, c, "— Chọn khả năng trả lời —"),
             disabled=is_completed_b,
             key=f"b_answerability__{sample_id}__{gen}",
         )
 
         disagreement_notes = st.text_area(
-            "Disagreement notes (optional; leave blank for null)",
+            "Ghi chú bất đồng (tùy chọn, để trống nếu null)",
             value=str(draft.get("disagreement_notes") or ""),
             disabled=is_completed_b,
             key=f"b_disagreement__{sample_id}__{gen}",
@@ -1168,11 +1211,11 @@ def _render_pass_b_workspace(
 
         st.divider()
         if is_completed_b:
-            st.caption("Pass B is completed and read-only.")
+            st.caption("Pass B đã hoàn tất và chỉ đọc.")
         else:
             b1, b2 = st.columns(2)
             with b1:
-                if st.button("Save Pass B draft now", key=f"b_save_btn__{sample_id}__{gen}"):
+                if st.button("Lưu nháp Pass B", key=f"b_save_btn__{sample_id}__{gen}"):
                     if _attempt_save_draft(
                         runtime,
                         state,
@@ -1181,9 +1224,9 @@ def _render_pass_b_workspace(
                         draft=updated_draft,
                         force_save=True,
                     ):
-                        st.success("Pass B draft saved.")
+                        st.success("Đã lưu nháp Pass B.")
             with b2:
-                if st.button("Complete Pass B", type="primary", key=f"b_complete_btn__{sample_id}__{gen}"):
+                if st.button("Hoàn tất Pass B", type="primary", key=f"b_complete_btn__{sample_id}__{gen}"):
                     can_proceed = _attempt_save_draft(
                         runtime,
                         state,
@@ -1199,7 +1242,7 @@ def _render_pass_b_workspace(
                         )
                         issues = validate_payload("b", canonical, runtime.protocol.schemas)
                         if issues:
-                            st.error("Cannot complete Pass B until all schema requirements pass:")
+                            st.error("Cần sửa các lỗi schema trước khi hoàn tất Pass B.")
                             for msg in issues:
                                 st.text(f"• {msg}")
                         else:
@@ -1229,16 +1272,16 @@ def _render_pass_b_workspace(
                                 st.rerun()
                             else:
                                 _load_sample_state_from_db(runtime, state, sample_id)
-                                st.success("Pass B completed and saved.")
+                                st.success("Đã lưu Pass B hoàn tất.")
                                 st.rerun()
 
     with guide_col:
-        st.markdown("### Codebook Excerpts (Pass B)")
+        st.markdown("### Trích codebook · Pass B")
         for idx, (heading, body) in enumerate(get_pass_b_codebook_sections(runtime.protocol.codebook_markdown)):
             with st.expander(heading, expanded=(idx == 0)):
                 st.markdown(body)
-        with st.expander("Synthetic Pass B example", expanded=False):
-            st.caption("Matching synthetic Pass B example sourced from annotation/README.md:")
+        with st.expander("Ví dụ giả lập Pass B", expanded=False):
+            st.caption("Ví dụ giả lập Pass B tương ứng từ annotation/README.md.")
             st.code(json.dumps(SYNTHETIC_PASS_B_EXAMPLE, indent=2), language="json")
 
     nav_callback("B" if not is_completed_b else None, updated_draft)
@@ -1246,7 +1289,7 @@ def _render_pass_b_workspace(
 
 def _render_feedback_panel(runtime: AppRuntime, sample_id: str, pass_context: str) -> None:
     """Render independent per-sample pilot calibration feedback & history."""
-    with st.expander("Pilot calibration feedback & sample history (independent of JSONL records)", expanded=False):
+    with st.expander("Góp ý hiệu chỉnh và lịch sử mẫu (lưu riêng với JSONL)", expanded=False):
         entries = runtime.store.list_feedback(sample_id)
         if entries:
             for entry in entries:
@@ -1256,23 +1299,23 @@ def _render_feedback_panel(runtime: AppRuntime, sample_id: str, pass_context: st
                 )
                 st.text(entry.note)
         else:
-            st.caption("No independent feedback notes recorded for this sample yet.")
+            st.caption("Mẫu này chưa có góp ý.")
 
         fb_gen = int(st.session_state.get("fb_gen", 0))
         note_key = f"fb_note__{sample_id}__{fb_gen}"
-        new_note = st.text_area("Add feedback / codebook edge-case note", key=note_key)
-        if st.button("Save feedback note", key=f"fb_save__{sample_id}"):
+        new_note = st.text_area("Góp ý hoặc ghi ca khó trong codebook", key=note_key)
+        if st.button("Lưu góp ý", key=f"fb_save__{sample_id}"):
             if not str(new_note or "").strip():
-                st.warning("Enter a nonblank feedback note.")
+                st.warning("Nhập nội dung góp ý trước khi lưu.")
             else:
                 runtime.store.add_feedback(sample_id, new_note, pass_context=pass_context)
                 st.session_state["fb_gen"] = fb_gen + 1
-                st.success("Feedback note saved.")
+                st.success("Đã lưu góp ý.")
                 st.rerun()
 
         revs = runtime.store.list_revisions(sample_id)
         if revs:
-            st.markdown("**Substantive revision history**")
+            st.markdown("**Lịch sử chỉnh sửa nội dung**")
             for rev in revs:
                 st.caption(
                     f"rev #{rev.revision_id} · Pass {rev.pass_name} v{rev.record_version} · "
@@ -1287,54 +1330,64 @@ def _render_audit_gate_panel(runtime: AppRuntime) -> None:
     p2 = runtime.store.get_batch_progress("pilot_round_2")
     audit_prog = runtime.store.get_batch_progress("audit")
 
-    st.subheader("Independent Audit Gate")
+    st.subheader("Điều kiện mở Human Audit")
     st.caption(
-        f"Audit queue contains {audit_prog.total} frozen samples. "
-        "Audit annotation starts only after Pilot Round 1 and Pilot Round 2 are completed "
-        "and an explicit reviewer protocol freeze is persisted."
+        f"Human Audit có {audit_prog.total} mẫu đã chốt. "
+        "Chỉ bắt đầu audit sau khi hoàn tất cả hai vòng pilot "
+        "và reviewer đã lưu xác nhận freeze protocol."
     )
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Pilot Round 1", f"{p1.completed_pairs}/{p1.total}")
-    c2.metric("Pilot Round 2", f"{p2.completed_pairs}/{p2.total}")
-    c3.metric("Protocol Freeze", "Frozen" if freeze is not None else "Pending")
+    c1.metric("Pilot vòng 1", f"{p1.completed_pairs}/{p1.total}")
+    c2.metric("Pilot vòng 2", f"{p2.completed_pairs}/{p2.total}")
+    c3.metric("Freeze protocol", "Đã freeze" if freeze is not None else "Đang chờ")
 
     for reason in reasons:
+        if reason.startswith("Pilot Round 1 incomplete"):
+            reason = f"Pilot vòng 1 còn mẫu chưa xong ({p1.completed_pairs}/{p1.total} cặp hoàn tất)."
+        elif reason.startswith("Pilot Round 2 incomplete"):
+            reason = f"Pilot vòng 2 còn mẫu chưa xong ({p2.completed_pairs}/{p2.total} cặp hoàn tất)."
+        else:
+            reason = {
+                "Explicit reviewer protocol freeze has not been persisted.": "Reviewer chưa lưu xác nhận freeze protocol.",
+                "Frozen protocol fingerprint does not match active protocol snapshot.": "Dấu vân tay protocol đã freeze khác phiên bản đang dùng.",
+                "On-disk protocol files differ from the frozen protocol snapshot.": "Tệp protocol trên đĩa khác phiên bản đã freeze.",
+            }.get(reason, reason)
         st.warning(reason)
 
     pilots_done = p1.completed_pairs == p1.total and p2.completed_pairs == p2.total
     if not unlocked and pilots_done and freeze is None and not runtime.store.disk_protocol_differs:
-        st.markdown("### Persist Reviewer Protocol Freeze")
+        st.markdown("### Reviewer xác nhận freeze protocol")
         st.caption(
             f"Binding freeze to taxonomy v{runtime.protocol.taxonomy_version} ({runtime.protocol.taxonomy_status}), "
             f"protocol `{runtime.protocol.protocol_fingerprint[:12]}`, "
             f"manifest `{runtime.manifest.manifest_fingerprint[:12]}`."
         )
         reviewer_note = st.text_area(
-            "Reviewer freeze note (required)",
-            placeholder="Record pilot calibration sign-off and codebook freeze confirmation.",
+            "Ghi chú freeze của reviewer (bắt buộc)",
+            placeholder="Ghi xác nhận hoàn tất hiệu chỉnh pilot và freeze codebook.",
             key="freeze_reviewer_note",
         )
         confirmed = st.checkbox(
-            "I confirm Pilot Round 1 and Pilot Round 2 are complete and I am freezing this protocol snapshot.",
+            "Tôi xác nhận đã hoàn tất cả hai vòng pilot và freeze phiên bản protocol này.",
             key="freeze_confirm_check",
         )
-        if st.button("Persist Protocol Freeze & Unlock Audit", type="primary", key="freeze_submit_btn"):
+        if st.button("Lưu freeze protocol và mở Human Audit", type="primary", key="freeze_submit_btn"):
             if not confirmed:
-                st.error("Check the confirmation box before freezing.")
+                st.error("Đánh dấu xác nhận trước khi freeze.")
             else:
                 try:
                     runtime.store.freeze_protocol(reviewer_note)
                 except AuditGateError as exc:
                     st.error(str(exc))
                 else:
-                    st.success("Protocol freeze persisted. Independent Audit is now unlocked.")
+                    st.success("Đã lưu freeze protocol và mở Human Audit.")
                     st.rerun()
 
 
 def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *, allow_in_pass_a: bool) -> None:
     """Render single-snapshot paired export controls (kept out of Pass A session state unless requested)."""
-    with st.expander("Export completed pairs (single SQLite snapshot)", expanded=False):
+    with st.expander("Xuất các cặp hoàn tất từ một snapshot SQLite", expanded=False):
         if not allow_in_pass_a:
             st.caption(
                 "To keep Pass A session state strictly blind, paired export downloads are disabled "
@@ -1344,16 +1397,16 @@ def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *
             return
 
         batch_choice = st.selectbox(
-            "Batch filter",
+            "Lọc theo đợt",
             options=[None, *BATCH_ORDER],
-            format_func=lambda b: "All batches" if b is None else _BATCH_DISPLAY_LABELS[b],
+            format_func=lambda b: "Tất cả các đợt" if b is None else _BATCH_DISPLAY_LABELS[b],
             key="export_batch_filter",
         )
-        if st.button("Prepare single-snapshot export", key="prepare_export_btn"):
+        if st.button("Chuẩn bị tệp xuất", key="prepare_export_btn"):
             try:
                 bundle = runtime.store.export_completed_pairs(batch=batch_choice)
             except (AnnotationStoreError, sqlite3.Error, OSError) as exc:
-                st.error(f"Export failed: {exc}")
+                st.error(f"Xuất tệp thất bại ({exc})")
             else:
                 state["export_bundle"] = bundle
 
@@ -1366,7 +1419,7 @@ def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *
             d1, d2, d3 = st.columns(3)
             with d1:
                 st.download_button(
-                    "Download paired ZIP",
+                    "Tải ZIP chứa hai pass",
                     data=bundle.zip_bytes,
                     file_name="mmcqa_annotation_paired_export.zip",
                     mime="application/zip",
@@ -1374,7 +1427,7 @@ def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *
                 )
             with d2:
                 st.download_button(
-                    "Download pass_a.jsonl",
+                    "Tải pass_a.jsonl",
                     data=bundle.pass_a_jsonl.encode("utf-8"),
                     file_name="pass_a.jsonl",
                     mime="application/x-ndjson",
@@ -1382,19 +1435,19 @@ def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *
                 )
             with d3:
                 st.download_button(
-                    "Download pass_b.jsonl",
+                    "Tải pass_b.jsonl",
                     data=bundle.pass_b_jsonl.encode("utf-8"),
                     file_name="pass_b.jsonl",
                     mime="application/x-ndjson",
                     key="dl_export_b",
                 )
-            if st.button("Write paired export to export directory", key="write_export_disk_btn"):
+            if st.button("Lưu kết quả vào thư mục xuất", key="write_export_disk_btn"):
                 try:
                     written = write_export_bundle(bundle, runtime.config.export_dir)
                 except (AnnotationStoreError, OSError) as exc:
                     st.error(f"Failed to write paired export to {runtime.config.export_dir}: {exc}")
                 else:
-                    st.success(f"Wrote paired export files to {runtime.config.export_dir}")
+                    st.success(f"Đã lưu tệp xuất tại {runtime.config.export_dir}")
                     for label, path in written.items():
                         st.text(f"{label}: {path}")
 
@@ -1404,7 +1457,7 @@ def render_app(runtime: AppRuntime) -> None:
     state = st.session_state
     _ensure_session_defaults(runtime, state)
 
-    st.title("MMCultureQA Annotation Workspace")
+    st.title("Gán nhãn MMCultureQA")
     ver_banner = (
         f"Taxonomy v{runtime.protocol.taxonomy_version} ({runtime.protocol.taxonomy_status}) · "
         f"Protocol `{runtime.protocol.protocol_fingerprint[:12]}` · "
@@ -1423,16 +1476,24 @@ def render_app(runtime: AppRuntime) -> None:
     # Batch selector & progress strip
     p_all = {b: runtime.store.get_batch_progress(b) for b in BATCH_ORDER}
     audit_unlocked, _audit_reasons, freeze = runtime.store.get_audit_gate_status()
+    p1, p2 = (p_all[batch] for batch in ("pilot_round_1", "pilot_round_2"))
+    st.subheader("Tiến độ pilot Train")
+    overall, round1, round2 = st.columns(3)
+    overall.metric("Tổng cặp A+B", f"{p1.completed_pairs + p2.completed_pairs}/{p1.total + p2.total}")
+    round1.metric("Pilot vòng 1", f"{p1.completed_pairs}/{p1.total}")
+    round2.metric("Pilot vòng 2", f"{p2.completed_pairs}/{p2.total}")
+    st.caption("Bắt đầu ở Pilot vòng 1. Sau khi hiệu chỉnh vòng 1, chuyển sang Pilot vòng 2. "
+               "Human Audit cần hoàn tất cả hai vòng và reviewer freeze protocol.")
 
     def _batch_label(b: str) -> str:
         prog = p_all[b]
         suffix = ""
         if b == "audit" and not audit_unlocked:
-            suffix = " [LOCKED]"
+            suffix = " [ĐANG KHÓA]"
         return f"{_BATCH_DISPLAY_LABELS[b]} ({prog.completed_pairs}/{prog.total}){suffix}"
 
     selected_batch = st.selectbox(
-        "Batch",
+        "Đợt gán nhãn",
         options=list(BATCH_ORDER),
         index=list(BATCH_ORDER).index(state["active_batch"]),
         format_func=_batch_label,
@@ -1446,10 +1507,10 @@ def render_app(runtime: AppRuntime) -> None:
 
     # Batch progress summary
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Completed pairs", f"{prog.completed_pairs}/{prog.total}")
-    m2.metric("Pass A locked", str(prog.pass_a_locked))
-    m3.metric("Pass A drafts", str(prog.pass_a_draft))
-    m4.metric("Pass B drafts", str(prog.pass_b_draft))
+    m1.metric("Cặp A+B hoàn tất", f"{prog.completed_pairs}/{prog.total}")
+    m2.metric("Pass A đã khóa", str(prog.pass_a_locked))
+    m3.metric("Bản nháp Pass A", str(prog.pass_a_draft))
+    m4.metric("Bản nháp Pass B", str(prog.pass_b_draft))
     st.progress(prog.completed_pairs / prog.total if prog.total else 0.0)
 
     pending_nav_target: dict[str, Any] = {}
@@ -1484,14 +1545,14 @@ def render_app(runtime: AppRuntime) -> None:
 
     q1, q2, q3, q4 = st.columns([1, 1, 1.5, 3.5])
     with q1:
-        prev_clicked = st.button("← Previous", disabled=(cur_idx == 0), key="nav_prev_btn")
+        prev_clicked = st.button("← Mẫu trước", disabled=(cur_idx == 0), key="nav_prev_btn")
     with q2:
-        next_clicked = st.button("Next →", disabled=(cur_idx >= len(sample_ids) - 1), key="nav_next_btn")
+        next_clicked = st.button("Mẫu sau →", disabled=(cur_idx >= len(sample_ids) - 1), key="nav_next_btn")
     with q3:
-        resume_clicked = st.button("Resume next incomplete", key="nav_resume_btn")
+        resume_clicked = st.button("Tiếp tục mẫu chưa xong", key="nav_resume_btn")
     with q4:
         jump_sid = st.selectbox(
-            "Sample queue",
+            "Hàng đợi mẫu",
             options=sample_ids,
             index=cur_idx,
             format_func=lambda sid: (
@@ -1533,8 +1594,8 @@ def render_app(runtime: AppRuntime) -> None:
     active_pass = str(state.get("loaded_pass") or expected_pass)
 
     st.caption(
-        f"Batch: {_BATCH_DISPLAY_LABELS[active_batch]} · Queue item #{cur_idx + 1}/{len(sample_ids)} · "
-        f"Stage: Pass {active_pass}"
+        f"{_BATCH_DISPLAY_LABELS[active_batch]} · Mẫu {cur_idx + 1}/{len(sample_ids)} · "
+        f"Pass {active_pass}"
     )
     st.text(f"Sample ID: {cur_sid}")
     if freeze is not None:
@@ -1554,7 +1615,7 @@ def render_app(runtime: AppRuntime) -> None:
             if not saved_ok:
                 if "switch_batch" in pending_nav_target:
                     state["batch_nav_gen"] = int(state.get("batch_nav_gen", 0)) + 1
-                st.warning("Navigation paused: resolve the save error above before leaving this sample.")
+                st.warning("Xử lý lỗi lưu ở trên trước khi rời mẫu này.")
                 return
 
         if "switch_batch" in pending_nav_target:
@@ -1618,9 +1679,31 @@ def _render_protocol_mismatch_recovery(config: AppConfig, exc: ProtocolMismatchE
                 st.rerun()
 
 
+def _render_guide() -> None:
+    st.title("Hướng dẫn")
+    st.markdown(
+        """### Chọn đúng nhóm mẫu
+
+| Nhóm | Dùng để làm gì |
+| --- | --- |
+| **10 Train · API Cost Pilot** | Hai model dùng cùng 10 ID lấy theo seed từ hai vòng pilot Train. Đo chi phí và số cặp A+B hợp lệ, tối đa 40 request. Ví dụ 9/10 là tỷ lệ cặp hợp lệ, chưa nói lên độ đúng của nhãn. |
+| **60 Train · Gán nhãn thủ công** | Hai hàng đợi cố định, mỗi vòng 30 mẫu. Dùng để hiệu chỉnh codebook và ghi ca khó trước Human Audit. |
+| **240 · Human Audit** | 192 Train + 48 Dev. Gán nhãn độc lập, dùng để so hai model với nhãn người sau khi freeze protocol. |
+| **1.000 Dev · Bulk** | Chạy A+B bằng một model đạt tiêu chí sau audit. Mốc xem lại sau 50 mẫu là đề xuất. |
+
+### Bắt đầu gán nhãn
+
+1. Ở thanh bên chọn **Gán nhãn thủ công** → **Pilot vòng 1 · Train**. Dùng **Tiếp tục mẫu chưa xong** để nối lại tiến độ SQLite. Gán nhãn thủ công đọc dữ liệu local và không gọi DeepInfra.
+2. **Pass A (blind)** chỉ xem ảnh và câu hỏi. Chọn domain theo điều câu hỏi nhắm tới. Ví dụ hỏi tên món đã chế biến thì chọn `food_beverage` → `dish_beverage` và intent `identification`. Ghi evidence cụ thể. Nếu thiếu căn cứ quy thuộc quốc gia, chọn `none`.
+3. Bấm **Khóa Pass A và mở đáp án (Pass B)**. Sau khi schema hợp lệ, A được khóa và đáp án mới hiện. Trong B, tách claim cần để trả lời khỏi chi tiết bổ sung. Ghi mức evidence hỗ trợ và khả năng trả lời rồi bấm **Hoàn tất Pass B**.
+4. Ghi ca khó trong **Góp ý hiệu chỉnh và lịch sử mẫu**. Hoàn thành hai vòng pilot trước khi reviewer freeze protocol để mở Human Audit. Khi so model, xem schema-valid rate, domain accuracy, subcategory macro-F1 và country-label precision/coverage cùng mẫu số.
+"""
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Streamlit script entry point."""
-    st.set_page_config(page_title="MMCultureQA Annotation v0.2", layout="centered")
+    st.set_page_config(page_title="Gán nhãn MMCultureQA v0.2", layout="centered")
     st.markdown(
         "<style>.block-container { max-width: 1120px; padding-top: 1.5rem; padding-bottom: 2rem; }</style>",
         unsafe_allow_html=True,
@@ -1633,8 +1716,13 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     config = parse_app_args(argv)
     view = st.sidebar.radio(
-        "Workspace", ("Annotation", "API Cost Pilot", "Qwen Reasoning Pilot"), key="workspace_view"
+        "Không gian làm việc", tuple(_WORKSPACE_LABELS), format_func=_WORKSPACE_LABELS.__getitem__, key="workspace_view"
     )
+    if view == "Guide":
+        if "time_tracker" in st.session_state:
+            st.session_state["time_tracker"].reset()
+        _render_guide()
+        return
     if view == "Qwen Reasoning Pilot":
         from annotation.reasoning_pilot import render_mock_pilot
 
@@ -1644,7 +1732,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             protocol = load_protocol_snapshot(config.taxonomy_dir, config.prompts_dir)
             render_mock_pilot(protocol)
         except (AnnotationStoreError, OSError, ValueError) as exc:
-            st.error(f"Qwen Reasoning Pilot blocked: {exc}")
+            st.error(f"Không mở được Qwen Reasoning Pilot ({exc})")
         return
 
     if view == "API Cost Pilot":
@@ -1658,7 +1746,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             dataset = DatasetRepository(config.data_dir, manifest=manifest)
             render_pilot(dataset, manifest, protocol)
         except (AnnotationStoreError, OSError, ValueError) as exc:
-            st.error(f"API Cost Pilot blocked: {exc}")
+            st.error(f"Không mở được API Cost Pilot ({exc})")
         return
 
     allow_archive = bool(config.allow_archived_protocol or st.session_state.get("_force_archived_protocol", False))
@@ -1669,8 +1757,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         _render_protocol_mismatch_recovery(config, exc)
         return
     except (ManifestIntegrityError, ManifestMismatchError, ProtocolIntegrityError, AnnotationStoreError) as exc:
-        st.title("MMCultureQA Annotation Workspace")
-        st.error(f"Workspace initialization blocked: {exc}")
+        st.title("Gán nhãn MMCultureQA")
+        st.error(f"Không mở được không gian gán nhãn ({exc})")
         st.info(
             "Verify `--manifest-dir`, `--data-dir`, and `--db-path`, and ensure the frozen manifests "
             "(pilot_round_1.jsonl, pilot_round_2.jsonl, audit.jsonl) are intact."

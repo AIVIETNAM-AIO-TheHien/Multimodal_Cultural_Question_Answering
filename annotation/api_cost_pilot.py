@@ -1535,7 +1535,7 @@ def _api_key():
 
 def render_pilot(dataset, manifest, protocol):
     st.title("API Cost Pilot")
-    st.caption("English–MENA Train · 10 samples per model · DeepInfra · Pass A and B")
+    st.caption("Train tiếng Anh–MENA · 10 mẫu mỗi model · DeepInfra · Pass A và B")
     resume_dir = default_resume_dir(REPORT_DIR)
     runs = {CURRENT_RUN_LABEL: REPORT_DIR}
     if resume_dir.is_dir():
@@ -1547,51 +1547,69 @@ def render_pilot(dataset, manifest, protocol):
     if st.session_state.pop("api_pilot_show_resumed_report", False) and RESUMED_RUN_LABEL in runs:
         st.session_state["api_pilot_run_view"] = RESUMED_RUN_LABEL
     if len(runs) > 1:
-        view = st.radio("Pilot run", tuple(runs), horizontal=True, key="api_pilot_run_view")
+        labels = {
+            CURRENT_RUN_LABEL: "Strict A+B · Báo cáo gốc",
+            RESUMED_RUN_LABEL: "Strict A+B · Báo cáo chạy tiếp",
+            "Structured follow-up": "Lượt thử structured schema",
+            "Previous live report": "Báo cáo live cũ",
+        }
+        view = st.radio("Lượt API Cost Pilot", tuple(runs), horizontal=True,
+                        key="api_pilot_run_view", format_func=labels.__getitem__)
         directory = runs[view]
     else:
         directory = REPORT_DIR
     if directory != REPORT_DIR or directory.exists():
         report_path = directory / "run.json"
         if not report_path.is_file():
-            st.info("Live run reserved. Its report is pending.")
+            st.info("Lượt gọi thật đã được giữ chỗ. Báo cáo đang chờ ghi.")
             return
         raw_report = _read_json(report_path)
         locked = _is_run_locked(REPORT_DIR) if directory in {REPORT_DIR, resume_dir} else False
         report, normalized_unknown = _view_report(raw_report, locked=locked)
-        st.caption(f"Seed {report['seed']} · {len(report['attempts'])}/{report['attempt_cap']} attempts · {report['status']}")
+        status_labels = {"running": "Đang chạy", "stopped": "Đã dừng", "finished": "Hoàn tất"}
+        st.caption(
+            f"Seed {report['seed']} · {len(report['attempts'])}/{report['attempt_cap']} lượt "
+            f"· {status_labels.get(report['status'], report['status'])}"
+        )
         if report.get("source_report_sha256"):
-            st.info(f"Resumed report bound to original source SHA-256 `{report['source_report_sha256'][:12]}`.")
+            st.info(f"Báo cáo chạy tiếp gắn với SHA-256 báo cáo gốc `{report['source_report_sha256'][:12]}`.")
         if normalized_unknown:
             st.warning(
-                "An interrupted dispatch reservation has unknown outcome/cost, counts toward the 40-attempt cap, "
-                "and will not be retried automatically."
+                "Request bị gián đoạn có kết quả và chi phí chưa rõ. Lượt này vẫn tính vào giới hạn 40 và sẽ không tự gửi lại."
             )
         elif report["status"] == "running":
-            st.info("Run in progress or interrupted. Refresh to read the latest saved report.")
+            st.info("Lượt đang chạy hoặc đã bị gián đoạn. Tải lại để xem báo cáo mới nhất.")
         elif report["status"] == "stopped":
             reason = report.get("stop_reason") or _detect_fatal_stop_reason(report)
             suffix = f" ({reason})" if reason else ""
-            st.warning(f"The run stopped early{suffix}. See the last attempted request below.")
-        st.dataframe(report["summary"], hide_index=True)
+            st.warning(f"Lượt chạy dừng sớm{suffix}. Xem request cuối ở bảng dưới.")
+        result_columns = {
+            "model": "Model", "pass": "Pass", "attempts": "Số lượt", "valid": "Lượt hợp lệ",
+            "paired_complete": "Cặp A+B hoàn tất", "pairs_with_known_cost": "Cặp biết chi phí",
+            "known_cost_usd": "Chi phí đã biết (USD)", "total_usd": "Tổng (USD)",
+            "failed_known_usd": "Chi phí lượt lỗi (USD)", "unknown_cost_attempts": "Lượt chưa rõ chi phí",
+            "estimated_usd_1000_dev": "Dự toán 1.000 Dev (USD)",
+            "mean_usd_per_complete_pair": "USD/cặp A+B",
+            "mean_latency_seconds": "Latency TB (giây)",
+        }
+        st.dataframe(report["summary"], hide_index=True, column_config=result_columns)
         if "pass_summary" in report:
             if any(row["estimated_usd_1000_dev"] is None for row in report["summary"]):
-                st.info("A Dev projection needs 10 validated A+B pairs with known costs for that model.")
-            st.caption("The Dev projection uses one model and averages its complete A+B pairs. "
-                       "Train and Dev may differ in image size, answer length and token usage.")
-            st.dataframe(report["pass_summary"], hide_index=True)
+                st.info("Cần đủ 10 cặp A+B hợp lệ và biết chi phí của model để dự toán cho Dev.")
+            st.caption("Dự toán Dev dùng chi phí trung bình mỗi cặp A+B của một model. Kích thước ảnh và lượng token có thể khác giữa Train và Dev.")
+            st.dataframe(report["pass_summary"], hide_index=True, column_config=result_columns)
         else:
-            st.info("An earlier Pass A-only run already reserved this pilot. Its report is available below.")
-        st.caption("USD uses DeepInfra estimates where available and list-rate estimates otherwise. GPU charges are excluded.")
+            st.info("Báo cáo lượt thử trước chỉ chạy Pass A nằm bên dưới.")
+        st.caption("USD theo ước tính DeepInfra hoặc bảng giá nếu cần. Chưa gồm phí GPU.")
         rows = report["attempts"] + report.get("skipped", [])
         st.dataframe([
             {**row, "schema_violations": canonical_json(row["schema_violations"])}
             if row.get("schema_violations") else row for row in rows
         ], hide_index=True)
-        st.download_button("Download run JSON", report_path.read_bytes(), "run.json", "application/json")
+        st.download_button("Tải báo cáo JSON", report_path.read_bytes(), "run.json", "application/json")
         csv_path = directory / "attempts.csv"
         if csv_path.is_file():
-            st.download_button("Download requests CSV", csv_path.read_bytes(), "attempts.csv", "text/csv")
+            st.download_button("Tải danh sách request CSV", csv_path.read_bytes(), "attempts.csv", "text/csv")
 
         if directory in {REPORT_DIR, resume_dir} and (REPORT_DIR / "run.json").is_file():
             resume_error = None
@@ -1610,10 +1628,10 @@ def render_pilot(dataset, manifest, protocol):
                 planned_calls = resume_plan["max_new_requests"]
                 existing_count = len(resume_plan["attempts"])
                 plan_sha = resume_plan["plan_sha256"]
-                st.subheader("Resume preview")
+                st.subheader("Xem trước lượt chạy tiếp")
                 st.caption(
-                    f"Planned requests: up to {planned_calls} paid requests "
-                    f"(cumulative cap {existing_count + planned_calls}/{ATTEMPT_CAP}) · plan `{plan_sha[:12]}`"
+                    f"Kế hoạch tối đa {planned_calls} request có tính phí "
+                    f"(cộng dồn {existing_count + planned_calls}/{ATTEMPT_CAP}) · mã kế hoạch `{plan_sha[:12]}`"
                 )
                 st.dataframe(resume_plan["planned_requests"], hide_index=True)
 
@@ -1628,21 +1646,21 @@ def render_pilot(dataset, manifest, protocol):
 
                 api_key = _api_key()
                 if locked:
-                    st.info("A pilot run is currently locked by another session.")
+                    st.info("Một phiên khác đang giữ khóa pilot.")
                 elif not api_key:
-                    st.info("Set DEEPINFRA_API_KEY in the environment or top-level Streamlit secrets to resume.")
+                    st.info("Đặt DEEPINFRA_API_KEY trong biến môi trường hoặc Streamlit secrets để chạy tiếp.")
 
                 clicked = st.button(
-                    "Confirm & Resume pilot",
+                    "Xác nhận và chạy tiếp pilot",
                     type="primary",
                     disabled=(not api_key or locked),
                     key="api_pilot_resume_btn",
                 )
                 if clicked:
-                    with st.spinner("Resuming remaining paired Pass A and B requests…"):
+                    with st.spinner("Đang chạy tiếp các request Pass A và B…"):
                         bar = st.progress(
                             existing_count / ATTEMPT_CAP,
-                            text="Resuming requests to DeepInfra",
+                            text="Đang gửi các request còn lại tới DeepInfra",
                         )
                         try:
                             resume_pilot(
@@ -1658,8 +1676,7 @@ def render_pilot(dataset, manifest, protocol):
                         except PilotPlanChangedError:
                             st.session_state[preview_key] = (run_id, plan_sha)
                             st.warning(
-                                "Resume plan changed since preview. Review the updated preview above and "
-                                "click Confirm & Resume pilot again to confirm."
+                                "Kế hoạch đã đổi. Xem lại bảng phía trên rồi bấm Xác nhận và chạy tiếp pilot."
                             )
                             return
                         except PilotLockError:
@@ -1684,10 +1701,10 @@ def render_pilot(dataset, manifest, protocol):
                     st.session_state[preview_key] = (run_id, plan_sha)
         return
 
-    seed = st.number_input("Sampling seed", 0, 2**32 - 1, value=20261211)
+    seed = st.number_input("Seed lấy mẫu", 0, 2**32 - 1, value=20261211)
     sample_ids = select_samples(manifest, seed)
     st.dataframe([{"sample_id": sample_id} for sample_id in sample_ids], hide_index=True)
-    with st.expander("Preview cost assumptions", expanded=True):
+    with st.expander("Giả định dự toán chi phí", expanded=True):
         assumptions = {}
         for name, column in zip(PASSES, st.columns(2)):
             with column:
@@ -1709,16 +1726,16 @@ def render_pilot(dataset, manifest, protocol):
         ], hide_index=True)
         st.caption(f"Standard rates checked {RATE_DATE}. Preview assumes a cache miss. "
                    "Output caps per request are 1,024 tokens for Pass A and 2,048 for Pass B.")
-    st.caption("Reasoning disabled by request for both models. Both passes use strict structured JSON.")
+    st.caption("Cả hai model dùng reasoning OFF và strict JSON schema cho cả hai pass.")
     api_key = _api_key()
     locked = _is_run_locked(REPORT_DIR)
     if locked:
-        st.info("A pilot run is currently locked by another session.")
+        st.info("Một phiên khác đang giữ khóa pilot.")
     elif not api_key:
-        st.info("Set DEEPINFRA_API_KEY in the environment or top-level Streamlit secrets.")
-    if st.button("Run live pilot · up to 40 paid requests", type="primary", disabled=(not api_key or locked)):
-        with st.spinner("Running the paired Pass A and B pilot…"):
-            bar = st.progress(0, text="Sending requests to DeepInfra")
+        st.info("Đặt DEEPINFRA_API_KEY trong biến môi trường hoặc Streamlit secrets.")
+    if st.button("Chạy pilot thật · tối đa 40 request có tính phí", type="primary", disabled=(not api_key or locked)):
+        with st.spinner("Đang chạy pilot Pass A và B…"):
+            bar = st.progress(0, text="Đang gửi request tới DeepInfra")
             try:
                 run_pilot(dataset, manifest, protocol, seed, api_key, REPORT_DIR,
                           lambda completed: bar.progress(min(1.0, completed / ATTEMPT_CAP)))

@@ -873,7 +873,7 @@ def test_apptest_audit_batch_visible_and_blocked_until_freeze(
     assert not at.exception
 
     visible, _state = _collect_apptest_visible_and_state(at)
-    assert "Independent Audit Gate" in visible
+    assert "Điều kiện mở Human Audit" in visible
     assert "Audit train question 0?" not in visible
     assert f"SENTINEL_REF_SECRET_{ws['audit_ids'][0]}" not in visible
 
@@ -1141,7 +1141,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         for label, (previous, original, attempt_cap) in historical_reports.items():
             at.radio(key="api_pilot_run_view").set_value(label).run()
             assert not at.exception and not at.error and not at.button
-            assert f"1/{attempt_cap} attempts" in at.caption[1].value
+            assert f"1/{attempt_cap} lượt" in at.caption[1].value
             assert previous.read_bytes() == original
         at.radio(key="api_pilot_run_view").set_value(pilot.CURRENT_RUN_LABEL).run()
         assert not at.exception and not at.error and not at.button[0].disabled
@@ -1152,7 +1152,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     at.button[0].click().run()
     assert not at.exception and not at.error
     assert not workspace["db_path"].exists()
-    assert "attempts" in at.caption[1].value
+    assert "lượt" in at.caption[1].value
 
     serialized = (report_dir / "run.json").read_text(encoding="utf-8")
     report = json.loads(serialized)
@@ -1204,7 +1204,7 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
         assert qwen["paired_complete"] == 10 and qwen["pairs_with_known_cost"] == 9
         assert qwen["total_usd"] is None
         assert all(row["estimated_usd_1000_dev"] is None for row in report["summary"])
-        assert any("needs 10 validated" in entry.value for entry in at.info)
+        assert any("Cần đủ 10 cặp A+B hợp lệ" in entry.value for entry in at.info)
     else:
         assert len(calls) == 40 and len(refs) == 20
         assert report["status"] == "finished"
@@ -2038,7 +2038,7 @@ def test_api_pilot_crash_refresh_and_concurrent_sessions_prevent_duplicates(tmp_
     assert ui_calls == [(qwen, "a"), (qwen, "b")]
     assert (ui_source / "run.json").read_bytes() == ui_orig_bytes
     assert not at.button
-    assert pilot.RESUMED_RUN_LABEL in at.radio(key="api_pilot_run_view").options
+    assert "Strict A+B · Báo cáo chạy tiếp" in at.radio(key="api_pilot_run_view").options
 
     # Refresh and fresh AppTest session must send 0 extra POSTs.
     at.run()
@@ -2452,7 +2452,7 @@ def test_api_pilot_crash_around_reservation_and_dangling_cap40_unknown(tmp_path,
     at.session_state["workspace_view"] = "API Cost Pilot"
     at.run()
     assert not at.exception and not at.error
-    assert "40/40 attempts" in at.caption[1].value
+    assert "40/40 lượt" in at.caption[1].value
     assert not at.button
     attempts_df = at.dataframe[2].value
     assert attempts_df.iloc[-1]["status"] == "unknown"
@@ -2592,7 +2592,7 @@ def test_api_pilot_resume_preview_and_stale_plan_reconfirmation(tmp_path, monkey
     at.run()
     assert not at.exception and not at.error
     assert ui_calls == []
-    assert any("up to 2 paid requests" in c.value for c in at.caption)
+    assert any("tối đa 2 request có tính phí" in c.value for c in at.caption)
     preview_df = at.dataframe[-1].value
     assert list(preview_df["model"]) == [qwen, qwen]
     assert list(preview_df["sample_id"]) == [tenth_id, tenth_id]
@@ -2629,8 +2629,8 @@ def test_api_pilot_resume_preview_and_stale_plan_reconfirmation(tmp_path, monkey
     at.button(key="api_pilot_resume_btn").click().run()
     assert not at.exception and not at.error
     assert ui_calls == []
-    assert any("changed since preview" in w.value.lower() for w in at.warning)
-    assert any("up to 1 paid requests" in c.value for c in at.caption)
+    assert any("Kế hoạch đã đổi" in w.value for w in at.warning)
+    assert any("tối đa 1 request có tính phí" in c.value for c in at.caption)
     updated_preview_df = at.dataframe[-1].value
     assert list(updated_preview_df["pass"]) == ["B"]
 
@@ -2679,15 +2679,15 @@ def test_api_pilot_resume_selects_new_report(tmp_path, monkeypatch, stop_on_b):
     at.run()
     assert not at.exception and not at.error
     assert ui_calls == []
-    assert any("37/40 attempts" in caption.value for caption in at.caption)
+    assert any("37/40 lượt" in caption.value for caption in at.caption)
 
     at.button(key="api_pilot_resume_btn").click().run()
     assert not at.exception and not at.error
     expected_calls = [(pilot.MODELS[1], fixture["sample_ids"][-1], name) for name in ("a", "b")]
     assert ui_calls == expected_calls
     assert at.radio(key="api_pilot_run_view").value == pilot.RESUMED_RUN_LABEL
-    status = "stopped" if stop_on_b else "finished"
-    assert any("39/40 attempts" in c.value and c.value.endswith(status) for c in at.caption)
+    status_label = "Đã dừng" if stop_on_b else "Hoàn tất"
+    assert any("39/40 lượt" in c.value and c.value.endswith(status_label) for c in at.caption)
     summary = at.dataframe[0].value.set_index("model")
     assert summary.loc[pilot.MODELS[1], "paired_complete"] == (9 if stop_on_b else 10)
     if stop_on_b:
@@ -2700,7 +2700,51 @@ def test_api_pilot_resume_selects_new_report(tmp_path, monkeypatch, stop_on_b):
     at.radio(key="api_pilot_run_view").set_value(pilot.CURRENT_RUN_LABEL).run()
     assert not at.exception and not at.error
     assert at.radio(key="api_pilot_run_view").value == pilot.CURRENT_RUN_LABEL
-    assert any("37/40 attempts" in caption.value for caption in at.caption)
+    assert any("37/40 lượt" in caption.value for caption in at.caption)
     assert ui_calls == expected_calls
     assert (source_dir / "run.json").read_bytes() == source_json
     assert (source_dir / "attempts.csv").read_bytes() == source_csv
+
+
+def test_apptest_vietnamese_guide_and_frozen_pilot_progress(tmp_path, monkeypatch):
+    ws = _build_synthetic_workspace(tmp_path, p1_count=30, p2_count=30)
+    _patch_synthetic_app_manifest_loader(monkeypatch)
+    for var, key in (
+        ("MANIFEST_DIR", "manifest_dir"), ("DATA_DIR", "data_dir"),
+        ("DB_PATH", "db_path"), ("EXPECTED_TOTAL", "total"),
+    ):
+        monkeypatch.setenv(f"MMCQA_ANNOTATION_{var}", str(ws[key]))
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.session_state["workspace_view"] = "Guide"
+    at.run()
+    assert not at.exception and not at.error
+    assert not ws["db_path"].exists()
+    assert at.title[0].value == "Hướng dẫn"
+    guide = "\n".join(el.value for el in at.markdown)
+    for text in ("10 Train", "60 Train", "192 Train + 48 Dev", "1.000 Dev", "dish_beverage"):
+        assert text in guide
+
+    at.radio(key="workspace_view").set_value("Annotation").run()
+    assert not at.exception and not at.error
+    assert at.title[0].value == "Gán nhãn MMCultureQA"
+    assert {m.label: m.value for m in at.metric}["Tổng cặp A+B"] == "0/60"
+    assert at.session_state["active_batch"] == "pilot_round_1"
+    assert at.session_state["active_sample_id"] == ws["p1_ids"][0]
+    batch = next(w for w in at.selectbox if w.key.startswith("batch_selector__"))
+    assert batch.options == [
+        "Pilot vòng 1 · Train (0/30)",
+        "Pilot vòng 2 · Train (0/30)",
+        "Human Audit · Train + Dev (0/2) [ĐANG KHÓA]",
+    ]
+    domain = next(w for w in at.selectbox if w.key.startswith("a_domain__"))
+    assert "Kiến trúc (architecture)" in domain.options
+    domain.set_value("architecture").run()
+    assert at.session_state["pass_a_draft"]["domain"] == "architecture"
+    visible, state = _collect_apptest_visible_and_state(at)
+    assert "SENTINEL_REF_SECRET_" not in visible + state
+
+    batch = next(w for w in at.selectbox if w.key.startswith("batch_selector__"))
+    batch.set_value("audit").run()
+    assert not at.exception and not at.error
+    assert any(h.value == "Điều kiện mở Human Audit" for h in at.subheader)
+    assert not any(b.key == "freeze_submit_btn" for b in at.button)

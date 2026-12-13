@@ -49,7 +49,7 @@ def test_qwen_reasoning_pilot_app(tmp_path, monkeypatch):
     assert not app.exception and not app.error and not calls
     assert app.session_state["qwen_mock_snapshot"] == (snapshot, digest)
     assert app.title[0].value == "Qwen Reasoning Pilot"
-    assert {button.label for button in app.button} == {"Run mock smoke", "Run mock comparison"}
+    assert {button.label for button in app.button} == {"Chạy mock smoke", "Chạy mock comparison"}
 
     app.session_state["qwen_mock_snapshot"] = (snapshot_with_sentinel, pilot.sha256_bytes(snapshot_with_sentinel))
     app.button(key="qwen_mock_smoke_run").click().run()

@@ -173,29 +173,29 @@ def _result_table(rows, title):
 
 def render_mock_pilot(protocol):
     st.title("Qwen Reasoning Pilot")
-    st.info("Mock only · synthetic Train inputs and labels · $0 billed")
-    st.caption("Qwen3.5-397B-A17B · blind Pass A · strict JSON schema · 2,048 output tokens per request")
-    st.caption("OFF uses `none`. ON uses a mock-only placeholder. Demo agreement checks domain and subcategory.")
+    st.info("Chỉ mô phỏng · dữ liệu và nhãn Train giả lập · $0")
+    st.caption("Qwen3.5-397B-A17B · Pass A blind · strict JSON schema · 2.048 output token mỗi request")
+    st.caption("OFF dùng `none`. ON dùng giá trị giả lập. Agreement trong demo chỉ xét domain và subcategory.")
     if "qwen_mock_snapshot" not in st.session_state:
         st.session_state["qwen_mock_snapshot"] = _make_snapshot()
     snapshot, digest = st.session_state["qwen_mock_snapshot"]
-    st.caption(f"Synthetic label snapshot SHA-256 `{digest}`")
-    st.download_button("Download synthetic label snapshot", snapshot, "qwen-mock-labels.json", "application/json")
+    st.caption(f"SHA-256 snapshot nhãn giả lập `{digest}`")
+    st.download_button("Tải snapshot nhãn giả lập", snapshot, "qwen-mock-labels.json", "application/json")
 
     for stage, title, description in (
-        ("smoke", "Mock smoke", "1 paired ID · up to 2 simulated requests"),
-        ("comparison", "Mock comparison", "10 paired IDs · up to 20 simulated requests"),
+        ("smoke", "Mock smoke", "1 ID cho cả hai chế độ · tối đa 2 request mô phỏng"),
+        ("comparison", "Mock comparison", "10 ID cho cả hai chế độ · tối đa 20 request mô phỏng"),
     ):
         st.subheader(title)
         st.caption(description)
         state_key = f"qwen_mock_{stage}_report"
-        if st.button(f"Run {title.lower()}", key=f"qwen_mock_{stage}_run"):
+        if st.button(f"Chạy {title.lower()}", key=f"qwen_mock_{stage}_run"):
             st.session_state[state_key] = run_mock(protocol, stage, snapshot, digest)
         report = st.session_state.get(state_key)
         if report is None:
             continue
-        st.caption(f"{len(report['attempts'])}/{report['attempt_cap']} simulated requests · "
-                   f"OFF-only matches {report['off_only_matches']} · ON-only matches {report['on_only_matches']}")
+        st.caption(f"{len(report['attempts'])}/{report['attempt_cap']} request mô phỏng · "
+                   f"Chỉ OFF khớp {report['off_only_matches']} · Chỉ ON khớp {report['on_only_matches']}")
         _result_table([{
             "Mode": row["mode"], "Valid": row["valid"], "Invalid": row["invalid"],
             "Agreed on both fields": f"{row['matched_all_fields']}/{row['planned_ids']}",
@@ -203,13 +203,13 @@ def render_mock_pilot(protocol):
             "Subcategory matches": row["field_match_counts"]["subcategory"],
             "Mock total USD": row["total_usd"], "Unknown costs": row["unknown_cost_attempts"],
             "Mock USD / valid": row["mock_usd_per_valid"],
-        } for row in report["summary"]], "Mock agreement and cost per reasoning mode")
-        with st.expander(f"{title} attempts"):
+        } for row in report["summary"]], "Agreement và chi phí mô phỏng theo chế độ reasoning")
+        with st.expander(f"Chi tiết {title.lower()}"):
             _result_table([{
                 "ID": row["sample_id"], "Mode": row["mode"], "Status": row["status"],
                 "Diagnostic": row["diagnostic"], "Output tokens": row["output_tokens"],
                 "Reasoning tokens": str(row["reasoning_tokens"]) if row["reasoning_tokens"] is not None else "Unknown",
                 "Mock USD": row["cost_usd"],
-            } for row in report["attempts"]], "Mock outcomes and token usage per attempt")
-        st.download_button(f"Download {title.lower()} JSON", canonical_json(report),
+            } for row in report["attempts"]], "Kết quả và token từng request mô phỏng")
+        st.download_button(f"Tải JSON {title.lower()}", canonical_json(report),
                            f"qwen-mock-{stage}.json", "application/json", key=f"qwen_mock_{stage}_download")

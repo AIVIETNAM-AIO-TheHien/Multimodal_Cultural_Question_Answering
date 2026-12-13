@@ -80,19 +80,26 @@ Verify the locked set with `python -m annotation.sampling --verify`.
 
 ## 3. Pilot and audit workflow
 
+In Streamlit, open **Hướng dẫn** for the cohort map and labeling steps. In
+**Gán nhãn thủ công**, the overview shows both pilot rounds and their combined
+progress from the configured SQLite database. Select **Pilot vòng 1 · Train**
+to start. **Tiếp tục mẫu chưa xong** resumes within the selected queue. The
+manual workflow runs locally. The separate API Cost Pilot uses ten seeded Train
+IDs per model and creates its own reports.
+
 | Pass | Sample input | Annotation output |
 | --- | --- | --- |
 | A | Image and question | Subject taxonomy, intent, skills, evidence, supported country attribution and image attributes |
 | B | Image, question and reference answer | Required claims, claim-level evidence and support, incidental reference details, answerability and reference uncertainty |
 
-1. In **Pilot Round 1**, complete blind Pass A from the image and question.
+1. In **Pilot vòng 1 · Train**, complete blind Pass A from the image and question.
    The workspace shows the relevant codebook sections and a synthetic Pass A
    example. The app loads the image and question fields for Pass A and hides
    the reference.
-2. Select **Lock Pass A & Reveal Reference (Pass B)**. A valid record is
+2. Select **Khóa Pass A và mở đáp án (Pass B)**. A valid record is
    saved and locked in SQLite before the app retrieves the reference. Annotate
    Pass B and record ambiguous labels and codebook gaps in the feedback panel.
-3. Complete **Pilot Round 2** in the same way. Review the feedback, then confirm
+3. Complete **Pilot vòng 2 · Train** in the same way. Review the feedback, then confirm
    the protocol freeze in the app. The **Human Audit** batch becomes available
    after both pilot rounds and the freeze.
 
@@ -141,7 +148,7 @@ requests free of reference content.
 #### API Cost Pilot
 
 Start the [annotation app](#1-quick-start) and choose **API Cost Pilot** under
-**Workspace** in the sidebar. Change the seed to preview 10 unique English–MENA
+**Không gian làm việc** in the sidebar. Change the seed to preview 10 unique English–MENA
 Train IDs sampled from Pilot Rounds 1 and 2. Adjust the preview token assumptions
 to estimate the cost for each model. The input assumption includes image tokens.
 
@@ -149,7 +156,7 @@ Set `DEEPINFRA_API_KEY` in the app process environment or in the top level of yo
 user-level Streamlit `%USERPROFILE%\.streamlit\secrets.toml` on Windows.
 For a custom secrets file, pass `--secrets.files "E:/Private/MMQA/secrets.toml"`
 as a Streamlit option before any app arguments.
-**Run live pilot · up to 40 paid requests** sends the same 10 images and questions
+**Chạy pilot thật · tối đa 40 request có tính phí** sends the same 10 images and questions
 to both models using the existing prompts, codebook sections, taxonomy and
 JSON schemas. Pass A is blind. The runner validates Pass A and persists it
 under the pilot's `records/` directory before loading the official Train
@@ -161,10 +168,11 @@ open-weight inference for this non-commercial research dataset.
 [Participation rules](https://mmcultureqa-semeval27.github.io/participate/) ·
 [Dataset card](https://huggingface.co/datasets/QCRI/MMCQA-SemEval27/blob/main/README.md)
 
-Choose **Strict A+B live pilot** for the current run. It uses the same default
+Choose **Strict A+B · Báo cáo gốc** for the original run. It uses the same default
 seed and reserves `results/annotation/api_cost_pilot/live-strict-ab/` when the
-Run button is clicked. **Structured follow-up** and **Previous live report**
-open the saved reports in `live-structured/` and `live/`, respectively.
+Run button is clicked. **Lượt thử structured schema** and **Báo cáo live cũ**
+open the saved reports in `live-structured/` and `live/`, respectively. Use
+**Strict A+B · Báo cáo chạy tiếp** for the consolidated report after a resume.
 An individual transport or transient server error blocks Pass B for that
 `(model, split, sample_id)` pair without stopping the other model or remaining
 samples. Auth/billing (`401`/`402`/`403`) and model/config mismatches stop the
@@ -203,8 +211,8 @@ Train and Dev may differ in image sizes, reference lengths and token usage.
 
 #### Qwen Reasoning Pilot (mock)
 
-Open **Workspace → Qwen Reasoning Pilot** in the annotation app. **Run mock
-smoke** simulates two Pass A requests on one synthetic Train ID. **Run mock
+Open **Không gian làm việc → Qwen Reasoning Pilot · Mock** in the annotation app. **Chạy mock
+smoke** simulates two Pass A requests on one synthetic Train ID. **Chạy mock
 comparison** simulates 20 requests on 10 fixed synthetic Train IDs. Each button
 runs only its own stage. The app displays the verified checksum and offers
 downloads for the synthetic label snapshot and mock reports.
@@ -267,7 +275,7 @@ an approved smoke test.
 ## 4. Progress and exports
 
 - SQLite stores drafts, revision history and pilot feedback. Use the queue or
-  **Resume next incomplete** to continue. If two tabs edit the same draft, a
+  **Tiếp tục mẫu chưa xong** to continue. If two tabs edit the same draft, a
   stale save keeps the newer database record and offers recovery for the
   unsaved input.
 - Per-pass `elapsed_seconds` estimates the time a draft is open in a connected
