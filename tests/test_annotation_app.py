@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import shutil
@@ -1062,8 +1063,8 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
             assert content[:2] == calls[-1][1]["messages"][1]["content"]
             assert content[2] == {"type": "text", "text": "Official reference answer:\n" + reference_answer}
         calls.append((last, json))
-        if scenario == "transport":
-            raise pilot.requests.Timeout()
+        if scenario == "transport" and len(calls) == 1:
+            raise pilot.requests.ReadTimeout("RAW_TIMEOUT_SECRET synthetic-key")
         response = pilot.requests.Response()
         response.status_code = 401 if scenario == "unauthorized" else 200
         usage = {
@@ -1157,18 +1158,35 @@ def test_api_cost_pilot_app(tmp_path, monkeypatch, scenario):
     report = json.loads(serialized)
     assert report["seed"] == 8 and report["sample_ids"] == chosen_ids
     assert "synthetic-key" not in serialized and "data:image/" not in serialized
-    assert "SENTINEL_REF_SECRET" not in serialized
+    assert "SENTINEL_REF_SECRET" not in serialized and "RAW_TIMEOUT_SECRET" not in serialized
     assert (report_dir / "attempts.csv").is_file()
+    csv_text = (report_dir / "attempts.csv").read_text(encoding="utf-8")
+    assert "synthetic-key" not in csv_text and "RAW_TIMEOUT_SECRET" not in csv_text
     assert report["attempt_cap"] == 40
     assert report["passes"] == ["A", "B"]
     assert report["reasoning_effort"] == "none"
     assert report["response_format_by_pass"] == {"a": "json_schema", "b": "json_schema"}
-    if scenario in {"unauthorized", "transport"}:
+    if scenario == "unauthorized":
         assert len(calls) == 1 and not refs
         assert report["status"] == "stopped"
-        assert report["attempts"][0]["http_status"] == (401 if scenario == "unauthorized" else None)
+        assert report["stop_reason"] == "auth_error"
+        assert report["attempts"][0]["http_status"] == 401
+        assert report["attempts"][0]["error_scope"] == "run"
         assert report["attempts"][0]["cost_usd"] is None
         assert report["skipped"][0]["status"] == "blocked_by_pass_a"
+    elif scenario == "transport":
+        assert len(calls) == 39 and len(refs) == 19
+        assert report["status"] == "finished"
+        assert report["attempts"][0]["status"] == "transport_error"
+        assert report["attempts"][0]["error_scope"] == "pair"
+        assert report["attempts"][0]["error_type"] == "ReadTimeout"
+        assert report["attempts"][0]["http_status"] is None
+        assert report["attempts"][0]["cost_usd"] is None
+        assert (calls[0][0]["model"], calls[0][0]["sample_id"]) not in [ref[:2] for ref in refs]
+        assert report["skipped"][0]["status"] == "blocked_by_pass_a"
+        mimo, qwen = report["summary"]
+        assert mimo["paired_complete"] == 9 and qwen["paired_complete"] == 10
+        assert mimo["estimated_usd_1000_dev"] is None and qwen["estimated_usd_1000_dev"] is not None
     elif scenario == "partial":
         assert len(calls) == 39 and len(refs) == 19
         assert report["attempts"][0]["status"] == "invalid_pass_a"
@@ -1232,3 +1250,1457 @@ def test_pilot_flags_reasoning_only_truncation(tmp_path):
     assert result["status"] == "output_limit" and result["diagnostic"] == "reasoning_consumed_output"
     assert result["reasoning_tokens"] == 1024 and not stop and not path.exists()
     assert session.post.call_count == 1
+
+
+def _build_api_pilot_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, seed: int = 20261211) -> dict[str, Any]:
+    """Create a fully offline synthetic manifest/dataset/EDA fixture for API Cost Pilot tests."""
+    from dataclasses import replace
+
+    from annotation import api_cost_pilot as pilot
+
+    workspace = _build_synthetic_workspace(tmp_path, p1_count=7, p2_count=7)
+    real_loader = store_mod.load_frozen_manifests
+    data_dir = workspace["data_dir"]
+    eda_root = tmp_path / "eda"
+    image_table = eda_root / "labeled" / "tables" / "train_images.csv"
+    image_table.parent.mkdir(parents=True)
+    image_table.write_text(
+        "image,sha256,status\n" + "".join(
+            f"images/{path.name},{hashlib.sha256(path.read_bytes()).hexdigest()},ok\n"
+            for path in sorted((data_dir / "images").iterdir())
+        ),
+        encoding="utf-8",
+    )
+
+    def load_fixture(manifest_dir, *, expected_total=None, **_):
+        bundle = real_loader(manifest_dir, expected_total=expected_total, verify_with_sampler=False)
+        parquet_paths = {split: data_dir / "rows" / f"qa_mena_{split}_en.parquet" for split in ("train", "dev")}
+        return replace(
+            bundle,
+            sampler_verified=True,
+            dataset_id="QCRI/MMCQA-SemEval27",
+            dataset_revision="synthetic-rev-001",
+            expected_parquet_sha256={
+                split: hashlib.sha256(path.read_bytes()).hexdigest() for split, path in parquet_paths.items()
+            },
+            freeze_metadata={
+                "inputs": {"train_images_csv": {"sha256": hashlib.sha256(image_table.read_bytes()).hexdigest()}}
+            },
+        )
+
+    monkeypatch.setattr(store_mod, "load_frozen_manifests", load_fixture)
+    monkeypatch.setattr(pilot, "DEFAULT_EDA_ROOT", eda_root)
+    manifest = load_fixture(workspace["manifest_dir"], expected_total=workspace["total"])
+    protocol = load_protocol_snapshot()
+    dataset = DatasetRepository(data_dir, manifest=manifest)
+    sample_ids = pilot.select_samples(manifest, seed)
+    return {
+        "workspace": workspace,
+        "manifest": manifest,
+        "protocol": protocol,
+        "dataset": dataset,
+        "sample_ids": sample_ids,
+        "seed": seed,
+        "eda_root": eda_root,
+    }
+
+
+def _make_mock_deepinfra_response(model: str, pass_name: str, reference_answer: str | None = None, *, cost: float = 0.002):
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import FakeClient
+
+    response = pilot.requests.Response()
+    response.status_code = 200
+    answer = FakeClient().complete(pass_name=pass_name, sample={"reference_answer": reference_answer})
+    response._content = store_mod.canonical_json({
+        "model": model,
+        "usage": {
+            "prompt_tokens": 1200,
+            "completion_tokens": 300,
+            "prompt_tokens_details": {"cached_tokens": 0},
+            "completion_tokens_details": {"reasoning_tokens": 0},
+            "estimated_cost": cost,
+        },
+        "choices": [{"finish_reason": "stop", "message": {"content": answer}}],
+    }).encode("utf-8")
+    return response
+
+
+def _seed_37_attempt_run(fixture: dict[str, Any], source_dir: Path) -> dict[str, Any]:
+    """Create a 37-attempt stopped run mirroring live-strict-ab: 9 MiMo A+B, 9 Qwen A+B, 1 MiMo A transport_error."""
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import _publish_json
+
+    manifest = fixture["manifest"]
+    protocol = fixture["protocol"]
+    sample_ids = fixture["sample_ids"]
+    seed = fixture["seed"]
+    source_dir.mkdir(parents=True, exist_ok=True)
+
+    attempts = []
+    for sid in sample_ids[:9]:
+        for model in pilot.MODELS:
+            pair_dir = pilot._pair_record_dir(source_dir / "records", model, pilot.SPLIT, sid)
+            rec_a = _valid_a(sid)
+            _publish_json(pair_dir / "pass_a.json", rec_a)
+            rec_b = _valid_b(sid)
+            _publish_json(pair_dir / "pass_b.json", rec_b)
+            for pass_letter, cost in (("A", 0.001), ("B", 0.0015)):
+                attempts.append({
+                    "split": pilot.SPLIT,
+                    "seed": seed,
+                    "sample_id": sid,
+                    "model": model,
+                    "pass": pass_letter,
+                    "attempted": True,
+                    "status": f"valid_pass_{pass_letter.lower()}",
+                    "latency_seconds": 12.0,
+                    "http_status": 200,
+                    "input_tokens": 5000,
+                    "output_tokens": 250,
+                    "cached_input_tokens": 0,
+                    "reasoning_tokens": 0,
+                    "provider_estimated_usd": cost,
+                    "cost_usd": cost,
+                    "cost_basis": "provider_estimate",
+                })
+
+    tenth_id = sample_ids[9]
+    attempts.append({
+        "split": pilot.SPLIT,
+        "seed": seed,
+        "sample_id": tenth_id,
+        "model": pilot.MODELS[0],
+        "pass": "A",
+        "attempted": True,
+        "status": "transport_error",
+        "latency_seconds": 90.02,
+        "http_status": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "cached_input_tokens": None,
+        "reasoning_tokens": None,
+        "provider_estimated_usd": None,
+        "cost_usd": None,
+        "cost_basis": "unknown",
+    })
+    skipped = [{
+        "split": pilot.SPLIT,
+        "seed": seed,
+        "sample_id": tenth_id,
+        "model": pilot.MODELS[0],
+        "pass": "B",
+        "attempted": False,
+        "status": "blocked_by_pass_a",
+        "latency_seconds": None,
+        "http_status": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "cached_input_tokens": None,
+        "reasoning_tokens": None,
+        "provider_estimated_usd": None,
+        "cost_usd": None,
+        "cost_basis": "unknown",
+        "diagnostic": None,
+        "schema_violations": None,
+    }]
+    report = {
+        "status": "stopped",
+        "started_at": "2026-12-11T19:59:06.990303+00:00",
+        "endpoint": pilot.ENDPOINT,
+        "split": pilot.SPLIT,
+        "passes": ["A", "B"],
+        "seed": seed,
+        "sample_ids": sample_ids,
+        "models": list(pilot.MODELS),
+        "attempt_cap": pilot.ATTEMPT_CAP,
+        "dataset_id": manifest.dataset_id,
+        "dataset_revision": manifest.dataset_revision,
+        "manifest_fingerprint": manifest.manifest_fingerprint,
+        "protocol_fingerprint": protocol.protocol_fingerprint,
+        "max_tokens_by_pass": pilot.MAX_TOKENS,
+        "temperature": pilot.TEMPERATURE,
+        "service_tier": "standard",
+        "reasoning_effort": pilot.REASONING_EFFORT,
+        "response_format_by_pass": pilot.RESPONSE_FORMAT,
+        "rates_as_of": pilot.RATE_DATE,
+        "usd_per_million_tokens": pilot.RATES,
+        "attempts": attempts,
+        "skipped": skipped,
+    }
+    pilot._write_reports(source_dir, report)
+    assert len(report["attempts"]) == 37
+    return report
+
+
+def test_api_pilot_mock_replay_37_attempts_resumes_only_qwen_ab(tmp_path, monkeypatch):
+    import socket
+
+    from annotation import api_cost_pilot as pilot
+
+    def forbidden_network(*_args, **_kwargs):
+        pytest.fail("Offline mock replay must never open a network socket.")
+
+    monkeypatch.setattr(socket, "create_connection", forbidden_network)
+    monkeypatch.setattr(socket.socket, "connect", forbidden_network)
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "live-strict-ab"
+    resume_dir = tmp_path / "live-strict-ab-resume"
+    _seed_37_attempt_run(fixture, source_dir)
+
+    orig_run_bytes = (source_dir / "run.json").read_bytes()
+    orig_csv_bytes = (source_dir / "attempts.csv").read_bytes()
+    orig_entries = sorted(p.relative_to(source_dir).as_posix() for p in source_dir.rglob("*"))
+    expected_source_sha = hashlib.sha256(orig_run_bytes).hexdigest()
+    tenth_id = fixture["sample_ids"][9]
+
+    plan = pilot.plan_resume(source_dir, fixture["manifest"], fixture["protocol"], resume_dir=resume_dir)
+    assert plan["pending_passes"] == [
+        (pilot.MODELS[1], "train", tenth_id, "A"),
+        (pilot.MODELS[1], "train", tenth_id, "B"),
+    ]
+
+    dispatched, ref_reads = [], []
+    orig_ref = fixture["dataset"]._load_reference_input
+
+    def spy_ref(sample_id, split):
+        ref_reads.append((sample_id, split))
+        return orig_ref(sample_id, split)
+
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", spy_ref)
+
+    def mock_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        reserved = current["attempts"][-1]
+        assert reserved["status"] == "dispatch_reserved"
+        pass_name = reserved["pass"].lower()
+        assert json["model"] == pilot.MODELS[1]
+        assert json["reasoning_effort"] == "none"
+        assert json["response_format"]["type"] == "json_schema"
+        assert json["response_format"]["json_schema"]["strict"] is True
+        assert json["max_tokens"] == pilot.MAX_TOKENS[pass_name]
+        assert json["temperature"] == 0
+        dispatched.append((reserved["model"], reserved["split"], reserved["sample_id"], reserved["pass"]))
+        ref_text = f"SENTINEL_REF_SECRET_{tenth_id}" if pass_name == "b" else None
+        return _make_mock_deepinfra_response(json["model"], pass_name, ref_text, cost=0.0025)
+
+    monkeypatch.setattr(pilot.requests.Session, "post", mock_post)
+
+    resumed = pilot.resume_pilot(
+        fixture["dataset"],
+        fixture["manifest"],
+        fixture["protocol"],
+        "synthetic-key",
+        source_dir,
+        resume_dir,
+    )
+
+    assert dispatched == [
+        (pilot.MODELS[1], "train", tenth_id, "A"),
+        (pilot.MODELS[1], "train", tenth_id, "B"),
+    ]
+    assert ref_reads == [(tenth_id, "train")]
+    assert resumed["status"] == "finished"
+    assert resumed["is_resume"] is True
+    assert resumed["source_report_sha256"] == expected_source_sha
+    assert len(resumed["attempts"]) == 39
+    mimo_sum, qwen_sum = resumed["summary"]
+    assert mimo_sum["paired_complete"] == 9 and mimo_sum["attempts"] == 19 and mimo_sum["valid"] == 18
+    assert mimo_sum["estimated_usd_1000_dev"] is None
+    assert qwen_sum["paired_complete"] == 10 and qwen_sum["attempts"] == 20 and qwen_sum["valid"] == 20
+    assert qwen_sum["estimated_usd_1000_dev"] is not None
+
+    # Original report and directory stay completely untouched.
+    assert (source_dir / "run.json").read_bytes() == orig_run_bytes
+    assert (source_dir / "attempts.csv").read_bytes() == orig_csv_bytes
+    assert sorted(p.relative_to(source_dir).as_posix() for p in source_dir.rglob("*")) == orig_entries
+    assert (resume_dir / "run.json").is_file() and (resume_dir / "attempts.csv").is_file()
+
+    # Re-running resume_pilot is idempotent and dispatches 0 extra requests.
+    dispatched.clear()
+    ref_reads.clear()
+    again = pilot.resume_pilot(
+        fixture["dataset"],
+        fixture["manifest"],
+        fixture["protocol"],
+        "synthetic-key",
+        source_dir,
+        resume_dir,
+    )
+    assert dispatched == [] and ref_reads == [] and len(again["attempts"]) == 39
+
+
+def test_api_pilot_mock_replay_real_37_attempt_artifact(tmp_path, monkeypatch):
+    """Offline replay against a temp copy of the real 37-attempt live-strict-ab report when present locally."""
+    import socket
+
+    from annotation import api_cost_pilot as pilot
+
+    real_source = pilot.REPORT_DIR
+    if not (real_source / "run.json").is_file() or not (store_mod.DEFAULT_DATA_DIR / "rows" / "qa_mena_train_en.parquet").is_file():
+        pytest.skip("Real local live-strict-ab artifact or Train parquet not available in this environment.")
+
+    def forbidden_network(*_args, **_kwargs):
+        pytest.fail("Real-artifact replay must stay 100% offline.")
+
+    monkeypatch.setattr(socket, "create_connection", forbidden_network)
+    monkeypatch.setattr(socket.socket, "connect", forbidden_network)
+
+    copied_source = tmp_path / "live-strict-ab-copy"
+    shutil.copytree(real_source, copied_source)
+    resume_dir = pilot.default_resume_dir(copied_source)
+    orig_bytes = (copied_source / "run.json").read_bytes()
+
+    manifest = load_frozen_manifests(
+        store_mod.DEFAULT_MANIFEST_DIR,
+        expected_total=store_mod.DEFAULT_EXPECTED_TOTAL,
+        verify_with_sampler=True,
+        data_dir=store_mod.DEFAULT_DATA_DIR,
+    )
+    protocol = load_protocol_snapshot()
+    dataset = DatasetRepository(store_mod.DEFAULT_DATA_DIR, manifest=manifest)
+
+    target_id = "396ed641d19f6717c50128962188d3277fc68659ebec45ae5fb53eac9deb9f44"
+    plan = pilot.plan_resume(copied_source, manifest, protocol, resume_dir=resume_dir)
+    assert plan["pending_passes"] == [
+        (pilot.MODELS[1], "train", target_id, "A"),
+        (pilot.MODELS[1], "train", target_id, "B"),
+    ]
+
+    dispatched = []
+
+    def mock_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        reserved = current["attempts"][-1]
+        assert reserved["status"] == "dispatch_reserved"
+        pass_name = reserved["pass"].lower()
+        dispatched.append((reserved["model"], reserved["split"], reserved["sample_id"], reserved["pass"]))
+        return _make_mock_deepinfra_response(json["model"], pass_name, "synthetic-replay-ref" if pass_name == "b" else None)
+
+    monkeypatch.setattr(pilot.requests.Session, "post", mock_post)
+    resumed = pilot.resume_pilot(dataset, manifest, protocol, "synthetic-key", copied_source, resume_dir)
+
+    assert dispatched == [
+        (pilot.MODELS[1], "train", target_id, "A"),
+        (pilot.MODELS[1], "train", target_id, "B"),
+    ]
+    assert resumed["status"] == "finished"
+    assert len(resumed["attempts"]) == 39
+    assert resumed["source_report_sha256"] == hashlib.sha256(orig_bytes).hexdigest()
+    assert (copied_source / "run.json").read_bytes() == orig_bytes
+    mimo_sum, qwen_sum = resumed["summary"]
+    assert mimo_sum["paired_complete"] == 9 and qwen_sum["paired_complete"] == 10
+
+
+@pytest.mark.parametrize("case", [
+    "report_invalid_a",
+    "corrupt_disk_a",
+    "sha_mismatch_a",
+    "missing_disk_a",
+    "missing_record_hash_a",
+    "missing_binding_hash_a",
+    "wrong_run_binding_hash_a",
+])
+def test_api_pilot_resume_invalid_pass_a_blocks_pass_b_without_reading_reference(tmp_path, monkeypatch, case):
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import _publish_json
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "src"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    report = _seed_37_attempt_run(fixture, source_dir)
+    tenth_id = fixture["sample_ids"][9]
+    qwen = pilot.MODELS[1]
+    qwen_dir = pilot._pair_record_dir(source_dir / "records", qwen, pilot.SPLIT, tenth_id)
+
+    if case == "report_invalid_a":
+        # Even if a stray valid pass_a.json exists on disk, invalid Pass A attempt must block B.
+        _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "invalid_pass_a", "diagnostic": "schema_validation",
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, None),
+        })
+    elif case == "corrupt_disk_a":
+        _publish_json(qwen_dir / "pass_a.json", {**_valid_a(tenth_id), "domain": "architecture"})
+        rec_sha = hashlib.sha256((qwen_dir / "pass_a.json").read_bytes()).hexdigest()
+        rec_bind = pilot._record_binding_hash(report, qwen, pilot.SPLIT, tenth_id, "A", rec_sha)
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a",
+            "record_sha256": rec_sha, "record_provenance_sha256": rec_bind,
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+    elif case == "sha_mismatch_a":
+        _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+        fake_sha = "0" * 64
+        rec_bind = pilot._record_binding_hash(report, qwen, pilot.SPLIT, tenth_id, "A", fake_sha)
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a",
+            "record_sha256": fake_sha, "record_provenance_sha256": rec_bind,
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+    elif case == "missing_record_hash_a":
+        _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a",
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+    elif case == "missing_binding_hash_a":
+        _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+        rec_sha = hashlib.sha256((qwen_dir / "pass_a.json").read_bytes()).hexdigest()
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a", "record_sha256": rec_sha,
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+    elif case == "wrong_run_binding_hash_a":
+        _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+        rec_sha = hashlib.sha256((qwen_dir / "pass_a.json").read_bytes()).hexdigest()
+        other_run_bind = pilot._record_binding_hash({**report, "seed": fixture["seed"] + 1}, qwen, pilot.SPLIT, tenth_id, "A", rec_sha)
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a",
+            "record_sha256": rec_sha, "record_provenance_sha256": other_run_bind,
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+    else:
+        fake_sha = "a" * 64
+        rec_bind = pilot._record_binding_hash(report, qwen, pilot.SPLIT, tenth_id, "A", fake_sha)
+        report["attempts"].append({
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+            "pass": "A", "attempted": True, "status": "valid_pass_a",
+            "record_sha256": fake_sha, "record_provenance_sha256": rec_bind,
+            "latency_seconds": 5.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        })
+
+    pilot._write_reports(source_dir, report)
+
+    def forbidden_ref(*_args, **_kwargs):
+        pytest.fail("Reference answer must NEVER be read when Pass A is invalid or lacks run-bound hash evidence.")
+
+    def forbidden_post(*_args, **_kwargs):
+        pytest.fail("No POST should be dispatched when Pass B is blocked by invalid Pass A.")
+
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", forbidden_ref)
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+
+    resumed = pilot.resume_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+    )
+    assert resumed["status"] == "finished"
+    assert len(resumed["attempts"]) == 38
+    qwen_skipped = [row for row in resumed["skipped"] if row["model"] == qwen and row["sample_id"] == tenth_id]
+    assert len(qwen_skipped) == 1 and qwen_skipped[0]["pass"] == "B"
+    assert qwen_skipped[0]["status"] == "blocked_by_pass_a"
+
+
+def test_api_pilot_resume_valid_pass_a_runs_only_pass_b(tmp_path, monkeypatch):
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import _publish_json
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "src"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    report = _seed_37_attempt_run(fixture, source_dir)
+    tenth_id = fixture["sample_ids"][9]
+    qwen = pilot.MODELS[1]
+
+    # Persist valid Pass A for Qwen #10 with matching SHA-256 and run-bound provenance hash, leaving Pass B unattempted.
+    qwen_dir = pilot._pair_record_dir(source_dir / "records", qwen, pilot.SPLIT, tenth_id)
+    _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+    rec_sha = hashlib.sha256((qwen_dir / "pass_a.json").read_bytes()).hexdigest()
+    rec_bind = pilot._record_binding_hash(report, qwen, pilot.SPLIT, tenth_id, "A", rec_sha)
+    report["attempts"].append({
+        "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+        "pass": "A", "attempted": True, "status": "valid_pass_a",
+        "record_sha256": rec_sha, "record_provenance_sha256": rec_bind,
+        "latency_seconds": 9.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+    })
+    pilot._write_reports(source_dir, report)
+
+    dispatched, ref_reads = [], []
+    orig_ref = fixture["dataset"]._load_reference_input
+
+    def spy_ref(sample_id, split):
+        ref_reads.append((sample_id, split))
+        return orig_ref(sample_id, split)
+
+    def mock_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        reserved = current["attempts"][-1]
+        dispatched.append((reserved["model"], reserved["split"], reserved["sample_id"], reserved["pass"]))
+        return _make_mock_deepinfra_response(json["model"], "b", f"SENTINEL_REF_SECRET_{tenth_id}", cost=0.003)
+
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", spy_ref)
+    monkeypatch.setattr(pilot.requests.Session, "post", mock_post)
+
+    resumed = pilot.resume_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+    )
+    assert dispatched == [(qwen, "train", tenth_id, "B")]
+    assert ref_reads == [(tenth_id, "train")]
+    assert resumed["status"] == "finished" and len(resumed["attempts"]) == 39
+    assert resumed["summary"][1]["paired_complete"] == 10
+    assert (pilot._pair_record_dir(resume_dir / "records", qwen, pilot.SPLIT, tenth_id) / "pass_b.json").is_file()
+
+
+@pytest.mark.parametrize("tamper", [
+    "manifest_fingerprint",
+    "protocol_fingerprint",
+    "dataset_revision",
+    "dataset_id",
+    "reasoning_effort",
+    "max_tokens_by_pass",
+    "response_format_by_pass",
+    "attempt_cap",
+    "sample_ids",
+    "prior_resume_source_hash",
+])
+def test_api_pilot_resume_rejects_wrong_provenance_and_config(tmp_path, monkeypatch, tamper):
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "src"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    report = _seed_37_attempt_run(fixture, source_dir)
+
+    if tamper == "prior_resume_source_hash":
+        resume_dir.mkdir(parents=True)
+        pilot._write_reports(resume_dir, {**report, "is_resume": True, "source_report_sha256": "f" * 64})
+    else:
+        tampered = copy.deepcopy(report)
+        if tamper == "manifest_fingerprint":
+            tampered["manifest_fingerprint"] = "0" * 64
+        elif tamper == "protocol_fingerprint":
+            tampered["protocol_fingerprint"] = "1" * 64
+        elif tamper == "dataset_revision":
+            tampered["dataset_revision"] = "wrong-revision"
+        elif tamper == "dataset_id":
+            tampered["dataset_id"] = "other/dataset"
+        elif tamper == "reasoning_effort":
+            tampered["reasoning_effort"] = "medium"
+        elif tamper == "max_tokens_by_pass":
+            tampered["max_tokens_by_pass"] = {"a": 2048, "b": 2048}
+        elif tamper == "response_format_by_pass":
+            tampered["response_format_by_pass"] = {"a": "json_object", "b": "json_schema"}
+        elif tamper == "attempt_cap":
+            tampered["attempt_cap"] = 41
+        elif tamper == "sample_ids":
+            tampered["sample_ids"] = list(reversed(tampered["sample_ids"]))
+        pilot._write_reports(source_dir, tampered)
+
+    orig_bytes = (source_dir / "run.json").read_bytes()
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("Provenance mismatch must fail before any reference read or POST.")
+
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", forbidden)
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden)
+
+    with pytest.raises(ValueError):
+        pilot.resume_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+        )
+    assert (source_dir / "run.json").read_bytes() == orig_bytes
+
+
+@pytest.mark.parametrize("failure_mode", ["401", "402", "403", "400", "unexpected_model", "invalid_url", "write_error", "cap_limit"])
+def test_api_pilot_stops_safely_on_fatal_errors_and_cap(tmp_path, monkeypatch, failure_mode):
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    run_dir = tmp_path / f"run-{failure_mode}"
+    calls, ref_reads = [], []
+    orig_ref = fixture["dataset"]._load_reference_input
+
+    def spy_ref(sample_id, split):
+        ref_reads.append((sample_id, split))
+        return orig_ref(sample_id, split)
+
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", spy_ref)
+
+    if failure_mode == "cap_limit":
+        source_dir = tmp_path / "src-cap"
+        resume_dir = pilot.default_resume_dir(source_dir)
+        report = _seed_37_attempt_run(fixture, source_dir)
+        # Lower ATTEMPT_CAP to 38 consistently so Qwen #10 A runs (#38) and cap blocks Qwen #10 B before ref read/POST.
+        monkeypatch.setattr(pilot, "ATTEMPT_CAP", 38)
+        report["attempt_cap"] = 38
+        pilot._write_reports(source_dir, report)
+
+        def cap_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+            calls.append(json["model"])
+            return _make_mock_deepinfra_response(json["model"], "a")
+
+        monkeypatch.setattr(pilot.requests.Session, "post", cap_post)
+        resumed = pilot.resume_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+        )
+        assert len(calls) == 1 and ref_reads == []
+        assert resumed["status"] == "stopped" and resumed["stop_reason"] == "attempt_cap_reached"
+        assert len(resumed["attempts"]) == 38
+        return
+
+    if failure_mode == "write_error":
+        orig_write = pilot._write_reports
+        write_count = [0]
+
+        def flaky_write(directory, report):
+            write_count[0] += 1
+            if write_count[0] == 2:
+                # Fail when persisting the pre-POST reservation for attempt #1.
+                raise PermissionError("RAW_DISK_SECRET synthetic-key")
+            return orig_write(directory, report)
+
+        monkeypatch.setattr(pilot, "_write_reports", flaky_write)
+
+        def forbidden_post(*_args, **_kwargs):
+            pytest.fail("POST must never be dispatched when reservation persistence fails.")
+
+        monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+        result = pilot.run_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", run_dir, None
+        )
+        assert result["status"] == "stopped"
+        assert result["stop_reason"] == "report_write_error"
+        assert result["stop_error_type"] == "PermissionError"
+        assert result["attempts"] == []
+        raw_text = (run_dir / "run.json").read_text(encoding="utf-8")
+        assert "RAW_DISK_SECRET" not in raw_text and "synthetic-key" not in raw_text
+        return
+
+    def fail_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        calls.append(json["model"])
+        if failure_mode == "invalid_url":
+            raise pilot.requests.exceptions.InvalidURL("RAW_URL_SECRET synthetic-key")
+        resp = pilot.requests.Response()
+        if failure_mode == "unexpected_model":
+            resp.status_code = 200
+            resp._content = store_mod.canonical_json({"model": "untrusted/other-model", "choices": []}).encode()
+            return resp
+        resp.status_code = int(failure_mode)
+        resp._content = store_mod.canonical_json({"error": "RAW_BODY_SECRET synthetic-key"}).encode()
+        return resp
+
+    monkeypatch.setattr(pilot.requests.Session, "post", fail_post)
+    result = pilot.run_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", run_dir, None
+    )
+    assert len(calls) == 1 and ref_reads == []
+    assert result["status"] == "stopped"
+    assert result["attempts"][0]["error_scope"] == "run"
+    expected_reasons = {
+        "401": "auth_error",
+        "402": "billing_error",
+        "403": "auth_error",
+        "400": "model_or_config_error",
+        "unexpected_model": "unexpected_model",
+        "invalid_url": "request_config_error",
+    }
+    assert result["stop_reason"] == expected_reasons[failure_mode]
+    if failure_mode == "invalid_url":
+        assert result["attempts"][0]["error_type"] == "InvalidURL"
+    raw_text = (run_dir / "run.json").read_text(encoding="utf-8")
+    assert "RAW_BODY_SECRET" not in raw_text and "RAW_URL_SECRET" not in raw_text and "synthetic-key" not in raw_text
+
+
+def test_api_pilot_crash_refresh_and_concurrent_sessions_prevent_duplicates(tmp_path, monkeypatch):
+    import threading
+
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "live-strict-ab"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    _seed_37_attempt_run(fixture, source_dir)
+    tenth_id = fixture["sample_ids"][9]
+    qwen = pilot.MODELS[1]
+
+    # 1. Crash mid-POST during resume (attempt #38): reservation must be on disk BEFORE crash.
+    crash_calls = []
+
+    def crashing_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        crash_calls.append(json["model"])
+        saved = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        assert len(saved["attempts"]) == 38 and saved["attempts"][-1]["status"] == "dispatch_reserved"
+        raise RuntimeError("simulated_process_crash_mid_post")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", crashing_post)
+    with pytest.raises(RuntimeError, match="simulated_process_crash_mid_post"):
+        pilot.resume_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+        )
+    assert len(crash_calls) == 1
+
+    # 2. Resuming after the crash marks #38 as unknown, does NOT retry it, and blocks Qwen #10 Pass B.
+    def forbidden_post(*_args, **_kwargs):
+        pytest.fail("Interrupted dispatch must be marked unknown and NEVER auto-retried.")
+
+    def forbidden_ref(*_args, **_kwargs):
+        pytest.fail("Reference must NEVER be loaded when Pass A is unknown.")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", forbidden_ref)
+    recovered = pilot.resume_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir, resume_dir
+    )
+    assert recovered["status"] == "finished"
+    assert len(recovered["attempts"]) == 38
+    assert recovered["attempts"][-1]["status"] == "unknown"
+    assert recovered["attempts"][-1]["diagnostic"] == "interrupted_dispatch"
+    assert recovered["attempts"][-1]["cost_usd"] is None
+    assert recovered["attempts"][-1]["cost_basis"] == "unknown"
+    assert any(
+        r["model"] == qwen and r["sample_id"] == tenth_id and r["pass"] == "B" and r["status"] == "blocked_by_pass_a"
+        for r in recovered["skipped"]
+    )
+
+    # 3. Concurrent sessions on the same run directory: second session gets PilotLockError with 0 POSTs.
+    concurrent_src = tmp_path / "concurrent-src"
+    concurrent_res = pilot.default_resume_dir(concurrent_src)
+    _seed_37_attempt_run(fixture, concurrent_src)
+    entered_post = threading.Event()
+    release_post = threading.Event()
+    concurrent_calls = []
+
+    def blocking_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        concurrent_calls.append(json["model"])
+        entered_post.set()
+        release_post.wait(timeout=10)
+        return _make_mock_deepinfra_response(json["model"], "a" if len(concurrent_calls) == 1 else "b", "ref")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", blocking_post)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", lambda sid, split: {
+        "id": sid, "image": f"images/{sid}.jpg", "question": fixture["dataset"].load_pass_a_input(sid, split)["question"],
+        "reference_answer": f"SENTINEL_REF_SECRET_{sid}",
+    })
+
+    worker_error = []
+
+    def worker():
+        try:
+            pilot.resume_pilot(
+                fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key",
+                concurrent_src, concurrent_res,
+            )
+        except Exception as exc:
+            worker_error.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    assert entered_post.wait(timeout=10)
+    try:
+        with pytest.raises(pilot.PilotLockError):
+            pilot.resume_pilot(
+                fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key",
+                concurrent_src, concurrent_res,
+            )
+    finally:
+        release_post.set()
+        thread.join(timeout=10)
+    assert not worker_error
+    assert len(concurrent_calls) == 2
+
+    # 4. Streamlit AppTest resume button + refresh sends no duplicates and preserves original report.
+    ui_source = tmp_path / "ui-strict-ab"
+    ui_resume = pilot.default_resume_dir(ui_source)
+    _seed_37_attempt_run(fixture, ui_source)
+    ui_orig_bytes = (ui_source / "run.json").read_bytes()
+    ui_calls = []
+
+    def ui_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((ui_resume / "run.json").read_text(encoding="utf-8"))
+        pass_name = current["attempts"][-1]["pass"].lower()
+        ui_calls.append((json["model"], pass_name))
+        return _make_mock_deepinfra_response(json["model"], pass_name, f"SENTINEL_REF_SECRET_{tenth_id}")
+
+    monkeypatch.setattr(pilot, "REPORT_DIR", ui_source)
+    monkeypatch.setattr(pilot.requests.Session, "post", ui_post)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(fixture["workspace"]["manifest_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(fixture["workspace"]["data_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(fixture["workspace"]["db_path"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(fixture["workspace"]["total"]))
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.session_state["workspace_view"] = "API Cost Pilot"
+    at.run()
+    assert not at.exception and not at.error
+    assert ui_calls == []
+    assert [b.key for b in at.button] == ["api_pilot_resume_btn"]
+
+    at.button(key="api_pilot_resume_btn").click().run()
+    assert not at.exception and not at.error
+    assert ui_calls == [(qwen, "a"), (qwen, "b")]
+    assert (ui_source / "run.json").read_bytes() == ui_orig_bytes
+    assert not at.button
+    assert pilot.RESUMED_RUN_LABEL in at.radio(key="api_pilot_run_view").options
+
+    # Refresh and fresh AppTest session must send 0 extra POSTs.
+    at.run()
+    refreshed = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    refreshed.session_state["workspace_view"] = "API Cost Pilot"
+    refreshed.run()
+    assert not refreshed.exception and not refreshed.error
+    assert not refreshed.button
+    assert len(ui_calls) == 2
+
+
+def test_api_pilot_pair_http_503_permanent_write_error_and_fresh_crash_resume(tmp_path, monkeypatch):
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+
+    # 1. Pair-level HTTP 503 on MiMo sample 0 Pass A blocks MiMo sample 0 Pass B, but Qwen still completes 10/10.
+    run_503 = tmp_path / "run-503"
+    seen_503 = []
+
+    def post_503(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((run_503 / "run.json").read_text(encoding="utf-8"))
+        reserved = current["attempts"][-1]
+        pass_name = reserved["pass"].lower()
+        seen_503.append((json["model"], reserved["sample_id"], reserved["pass"]))
+        if len(seen_503) == 1:
+            resp = pilot.requests.Response()
+            resp.status_code = 503
+            resp._content = store_mod.canonical_json({"error": "RAW_503_SECRET synthetic-key"}).encode()
+            return resp
+        return _make_mock_deepinfra_response(
+            json["model"], pass_name, f"SENTINEL_REF_SECRET_{reserved['sample_id']}" if pass_name == "b" else None
+        )
+
+    monkeypatch.setattr(pilot.requests.Session, "post", post_503)
+    res_503 = pilot.run_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", run_503, None
+    )
+    assert res_503["status"] == "finished" and len(res_503["attempts"]) == 39
+    assert res_503["attempts"][0]["status"] == "http_error"
+    assert res_503["attempts"][0]["diagnostic"] == "server_error"
+    assert res_503["attempts"][0]["error_scope"] == "pair"
+    assert res_503["summary"][0]["paired_complete"] == 9 and res_503["summary"][1]["paired_complete"] == 10
+    raw_503 = (run_503 / "run.json").read_text(encoding="utf-8")
+    assert "RAW_503_SECRET" not in raw_503 and "synthetic-key" not in raw_503
+
+    # 2. Permanent report write failure stops before POST and exposes only safe exception type.
+    run_perm_err = tmp_path / "run-perm-err"
+
+    def always_fail_write(_directory, _report):
+        raise OSError("RAW_PERM_SECRET synthetic-key")
+
+    monkeypatch.setattr(pilot, "_write_reports", always_fail_write)
+    monkeypatch.setattr(
+        pilot.requests.Session, "post",
+        lambda *_a, **_kw: pytest.fail("POST must not run when report write fails."),
+    )
+    with pytest.raises(pilot.PilotWriteError) as exc_info:
+        pilot.run_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", run_perm_err, None
+        )
+    assert exc_info.value.error_type == "OSError"
+    assert "RAW_PERM_SECRET" not in str(exc_info.value) and "synthetic-key" not in str(exc_info.value)
+
+    # 3. Fresh run crash mid-POST -> resume converts reservation to unknown, skips retry, completes other 38 passes.
+    monkeypatch.undo()
+    fixture2 = _build_api_pilot_fixture(tmp_path / "fresh-crash-ws", monkeypatch)
+    fresh_dir = tmp_path / "fresh-crash-run"
+    fresh_resume = pilot.default_resume_dir(fresh_dir)
+
+    def crash_first_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        saved = store_mod.strict_loads((fresh_dir / "run.json").read_text(encoding="utf-8"))
+        assert len(saved["attempts"]) == 1 and saved["attempts"][0]["status"] == "dispatch_reserved"
+        raise RuntimeError("crash_on_attempt_1")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", crash_first_post)
+    with pytest.raises(RuntimeError, match="crash_on_attempt_1"):
+        pilot.run_pilot(
+            fixture2["dataset"], fixture2["manifest"], fixture2["protocol"], fixture2["seed"], "synthetic-key", fresh_dir, None
+        )
+    orig_fresh_bytes = (fresh_dir / "run.json").read_bytes()
+
+    resumed_calls = []
+
+    def resume_ok_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        saved = store_mod.strict_loads((fresh_resume / "run.json").read_text(encoding="utf-8"))
+        reserved = saved["attempts"][-1]
+        pass_name = reserved["pass"].lower()
+        resumed_calls.append((reserved["model"], reserved["sample_id"], reserved["pass"]))
+        return _make_mock_deepinfra_response(
+            json["model"], pass_name, f"SENTINEL_REF_SECRET_{reserved['sample_id']}" if pass_name == "b" else None
+        )
+
+    monkeypatch.setattr(pilot.requests.Session, "post", resume_ok_post)
+    recovered_fresh = pilot.resume_pilot(
+        fixture2["dataset"], fixture2["manifest"], fixture2["protocol"], "synthetic-key", fresh_dir, fresh_resume
+    )
+    assert (fresh_dir / "run.json").read_bytes() == orig_fresh_bytes
+    assert recovered_fresh["source_report_sha256"] == hashlib.sha256(orig_fresh_bytes).hexdigest()
+    assert recovered_fresh["status"] == "finished"
+    assert len(resumed_calls) == 38 and len(recovered_fresh["attempts"]) == 39
+    assert recovered_fresh["attempts"][0]["status"] == "unknown"
+    assert recovered_fresh["attempts"][0]["diagnostic"] == "interrupted_dispatch"
+    assert recovered_fresh["summary"][0]["paired_complete"] == 9
+    assert recovered_fresh["summary"][1]["paired_complete"] == 10
+
+
+def test_api_pilot_replay_37_invalid_qwen_a_stops_at_38_without_reference(tmp_path, monkeypatch):
+    """Replay 37 attempts when Qwen #10 Pass A fails schema -> blocks B, 0 ref reads, ends at 38, original untouched."""
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "live-strict-ab"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    _seed_37_attempt_run(fixture, source_dir)
+    orig_bytes = (source_dir / "run.json").read_bytes()
+    tenth_id = fixture["sample_ids"][9]
+    qwen = pilot.MODELS[1]
+
+    dispatched = []
+
+    def bad_qwen_a_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        dispatched.append(json["model"])
+        resp = pilot.requests.Response()
+        resp.status_code = 200
+        bad = {**_valid_a(tenth_id), "domain": "architecture"}
+        del bad["sample_id"]
+        resp._content = store_mod.canonical_json({
+            "model": json["model"],
+            "usage": {"estimated_cost": 0.002},
+            "choices": [{"finish_reason": "stop", "message": {"content": store_mod.canonical_json(bad)}}],
+        }).encode("utf-8")
+        return resp
+
+    monkeypatch.setattr(pilot.requests.Session, "post", bad_qwen_a_post)
+    monkeypatch.setattr(
+        fixture["dataset"], "_load_reference_input",
+        lambda *_a, **_kw: pytest.fail("Reference must NEVER be loaded when Qwen Pass A is invalid."),
+    )
+
+    resumed = pilot.resume_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir
+    )
+    assert dispatched == [qwen]
+    assert resumed["status"] == "finished" and len(resumed["attempts"]) == 38
+    assert resumed["attempts"][-1]["status"] == "invalid_pass_a"
+    assert resumed["summary"][0]["paired_complete"] == 9 and resumed["summary"][1]["paired_complete"] == 9
+    assert any(
+        r["model"] == qwen and r["sample_id"] == tenth_id and r["pass"] == "B" and r["status"] == "blocked_by_pass_a"
+        for r in resumed["skipped"]
+    )
+    assert (source_dir / "run.json").read_bytes() == orig_bytes
+    assert resumed["source_report_sha256"] == hashlib.sha256(orig_bytes).hexdigest()
+
+
+def test_api_pilot_rejects_noncanonical_resume_path_and_missing_or_regressed_checkpoint(tmp_path, monkeypatch):
+    """Reject non-canonical resume paths, deleted checkpoints, regressed checkpoints, and stripped hashes before POST."""
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "pilot-run"
+    canonical_resume = pilot.default_resume_dir(source_dir)
+    _seed_37_attempt_run(fixture, source_dir)
+    tenth_id = fixture["sample_ids"][9]
+
+    def forbidden_post(*_args, **_kwargs):
+        pytest.fail("POST must never run on non-canonical path or missing/regressed checkpoint.")
+
+    def forbidden_ref(*_args, **_kwargs):
+        pytest.fail("Reference must never be read on non-canonical path or missing/regressed checkpoint.")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", forbidden_ref)
+
+    # 1. Non-canonical resume directory is rejected before any POST or reference read.
+    with pytest.raises(ValueError, match="canonical resume path"):
+        pilot.plan_resume(source_dir, fixture["manifest"], fixture["protocol"], resume_dir=tmp_path / "alt-resume")
+    with pytest.raises(ValueError, match="canonical resume path"):
+        pilot.resume_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key",
+            source_dir, tmp_path / "alt-resume",
+        )
+
+    # 2. Run a partial resume (attempt #38 succeeds, attempt #39 fails with 429) so ledger records 39 attempts.
+    call_idx = [0]
+
+    def partial_resume_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        call_idx[0] += 1
+        if call_idx[0] == 1:
+            return _make_mock_deepinfra_response(json["model"], "a")
+        resp = pilot.requests.Response()
+        resp.status_code = 429
+        resp._content = b"{}"
+        return resp
+
+    monkeypatch.setattr(pilot.requests.Session, "post", partial_resume_post)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", lambda sid, split: {
+        "id": sid, "image": f"images/{sid}.jpg", "question": fixture["dataset"].load_pass_a_input(sid, split)["question"],
+        "reference_answer": f"SENTINEL_REF_SECRET_{sid}",
+    })
+    resumed = pilot.resume_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir
+    )
+    assert len(resumed["attempts"]) == 39 and resumed["stop_reason"] == "rate_limit"
+    saved_resume_bytes = (canonical_resume / "run.json").read_bytes()
+
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", forbidden_ref)
+
+    # 3. Missing resume checkpoint while cumulative ledger records resume_started=True -> rejected before POST.
+    (canonical_resume / "run.json").unlink()
+    with pytest.raises(ValueError, match="checkpoint is missing"):
+        pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir)
+
+    # 4. Rolled-back resume checkpoint (39 -> 37 attempts) -> rejected before POST.
+    regressed = store_mod.strict_loads(saved_resume_bytes.decode("utf-8"))
+    regressed["attempts"] = regressed["attempts"][:37]
+    pilot._write_reports(canonical_resume, regressed)
+    with pytest.raises(ValueError, match="regressed"):
+        pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir)
+
+    # 5. Stripped record provenance hash vs cumulative ledger -> rejected before POST.
+    stripped = store_mod.strict_loads(saved_resume_bytes.decode("utf-8"))
+    stripped["attempts"][37]["record_provenance_sha256"] = None
+    pilot._write_reports(canonical_resume, stripped)
+    with pytest.raises(ValueError, match="provenance regressed"):
+        pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir)
+
+    # 6. Rolled-back source checkpoint after fresh run_pilot -> rejected before POST.
+    fresh_src = tmp_path / "fresh-rollback"
+    fresh_calls = [0]
+
+    def stop_on_second(session, url, *, headers, json: dict, timeout, allow_redirects):
+        fresh_calls[0] += 1
+        if fresh_calls[0] == 1:
+            return _make_mock_deepinfra_response(json["model"], "a")
+        resp = pilot.requests.Response()
+        resp.status_code = 429
+        resp._content = b"{}"
+        return resp
+
+    monkeypatch.setattr(pilot.requests.Session, "post", stop_on_second)
+    monkeypatch.setattr(fixture["dataset"], "_load_reference_input", lambda sid, split: {
+        "id": sid, "image": f"images/{sid}.jpg", "question": fixture["dataset"].load_pass_a_input(sid, split)["question"],
+        "reference_answer": f"SENTINEL_REF_SECRET_{sid}",
+    })
+    fresh_res = pilot.run_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", fresh_src, None
+    )
+    assert len(fresh_res["attempts"]) == 2
+    fresh_regressed = copy.deepcopy(fresh_res)
+    fresh_regressed["attempts"] = fresh_regressed["attempts"][:1]
+    pilot._write_reports(fresh_src, fresh_regressed)
+
+    monkeypatch.setattr(pilot.requests.Session, "post", forbidden_post)
+    with pytest.raises(ValueError, match="regressed"):
+        pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", fresh_src)
+
+
+def test_api_pilot_multiprocess_lock_prevents_concurrent_dispatch(tmp_path, monkeypatch):
+    """A real separate OS process holding the canonical run lock blocks concurrent run/resume with 0 POSTs."""
+    import subprocess
+    import sys
+
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "mp-pilot"
+    _seed_37_attempt_run(fixture, source_dir)
+
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    holder_code = (
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        f"sys.path.insert(0, {repo_root!r})\n"
+        "from annotation import api_cost_pilot as pilot\n"
+        "with pilot._lock_run(Path(sys.argv[1])):\n"
+        "    print('LOCKED', flush=True)\n"
+        "    sys.stdin.readline()\n"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", holder_code, str(source_dir)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        ready = proc.stdout.readline().strip()
+        assert ready == "LOCKED", proc.stderr.read()
+        assert pilot._is_run_locked(source_dir) is True
+
+        monkeypatch.setattr(
+            pilot.requests.Session, "post",
+            lambda *_a, **_kw: pytest.fail("POST must never run while another OS process holds the lock."),
+        )
+        with pytest.raises(pilot.PilotLockError):
+            pilot.resume_pilot(
+                fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir
+            )
+    finally:
+        if proc.stdin:
+            proc.stdin.write("release\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+        proc.wait(timeout=10)
+        assert proc.returncode == 0
+
+    assert pilot._is_run_locked(source_dir) is False
+    # Verify only ONE lock file exists for the original run.
+    assert sorted(p.name for p in tmp_path.glob(".*.lock")) == [f".{source_dir.name}.lock"]
+
+
+def test_api_pilot_crash_around_reservation_and_dangling_cap40_unknown(tmp_path, monkeypatch):
+    """Crash after run.json write / before ledger sync marks unknown; dangling cap-40 reservation renders unknown with 0 work left."""
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import _publish_json
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+
+    # 1. Crash AFTER run.json reservation write and BEFORE ledger sync (POST never called).
+    src_mid = tmp_path / "crash-mid-res"
+    res_mid = pilot.default_resume_dir(src_mid)
+    _seed_37_attempt_run(fixture, src_mid)
+    orig_sync = pilot._sync_ledger
+    sync_calls = [0]
+
+    def crash_on_second_sync(*args, **kwargs):
+        sync_calls[0] += 1
+        if sync_calls[0] == 2:
+            raise RuntimeError("simulated_crash_after_report_before_ledger")
+        return orig_sync(*args, **kwargs)
+
+    monkeypatch.setattr(pilot, "_sync_ledger", crash_on_second_sync)
+    monkeypatch.setattr(
+        pilot.requests.Session, "post",
+        lambda *_a, **_kw: pytest.fail("POST must not run when crash happens before ledger sync."),
+    )
+    with pytest.raises(RuntimeError, match="simulated_crash_after_report_before_ledger"):
+        pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", src_mid)
+
+    # Report has 38 attempts (#38 dispatch_reserved) while ledger still has 37.
+    assert len(store_mod.strict_loads((res_mid / "run.json").read_text(encoding="utf-8"))["attempts"]) == 38
+    assert len(store_mod.strict_loads(pilot._run_ledger_path(src_mid).read_text(encoding="utf-8"))["dispatched_keys"]) == 37
+
+    # Recovery marks #38 as unknown, counts it in cap, blocks Qwen B without reading ref, and sends 0 POSTs.
+    monkeypatch.setattr(pilot, "_sync_ledger", orig_sync)
+    monkeypatch.setattr(
+        fixture["dataset"], "_load_reference_input",
+        lambda *_a, **_kw: pytest.fail("Reference must never be read when Pass A reservation is unknown."),
+    )
+    recovered = pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", src_mid)
+    assert recovered["status"] == "finished" and len(recovered["attempts"]) == 38
+    assert recovered["attempts"][-1]["status"] == "unknown"
+    assert recovered["attempts"][-1]["diagnostic"] == "interrupted_dispatch"
+    assert recovered["attempts"][-1]["cost_basis"] == "unknown"
+
+    # 2. Dangling dispatch_reserved at attempt #40 (0 remaining work to resume) counts toward cap 40 and displays unknown.
+    cap40_dir = tmp_path / "dangling-cap40"
+    cap40_report = _seed_37_attempt_run(fixture, cap40_dir)
+    tenth_id = fixture["sample_ids"][9]
+    mimo, qwen = pilot.MODELS
+    # Turn MiMo #10 into valid A+B (38 attempts) and Qwen #10 into valid A (39) + dangling dispatch_reserved B (#40).
+    for model in (mimo, qwen):
+        pdir = pilot._pair_record_dir(cap40_dir / "records", model, pilot.SPLIT, tenth_id)
+        _publish_json(pdir / "pass_a.json", _valid_a(tenth_id))
+        if model == mimo:
+            _publish_json(pdir / "pass_b.json", _valid_b(tenth_id))
+    mimo_a_sha = hashlib.sha256((pilot._pair_record_dir(cap40_dir / "records", mimo, pilot.SPLIT, tenth_id) / "pass_a.json").read_bytes()).hexdigest()
+    qwen_a_sha = hashlib.sha256((pilot._pair_record_dir(cap40_dir / "records", qwen, pilot.SPLIT, tenth_id) / "pass_a.json").read_bytes()).hexdigest()
+    cap40_report["attempts"] = cap40_report["attempts"][:36] + [
+        {
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": mimo, "pass": "A",
+            "attempted": True, "status": "valid_pass_a", "latency_seconds": 10.0, "http_status": 200,
+            "record_sha256": mimo_a_sha,
+            "record_provenance_sha256": pilot._record_binding_hash(cap40_report, mimo, pilot.SPLIT, tenth_id, "A", mimo_a_sha),
+            **pilot._usage(mimo, {"estimated_cost": 0.001}),
+        },
+        {
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": mimo, "pass": "B",
+            "attempted": True, "status": "valid_pass_b", "latency_seconds": 10.0, "http_status": 200,
+            **pilot._usage(mimo, {"estimated_cost": 0.001}),
+        },
+        {
+            "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen, "pass": "A",
+            "attempted": True, "status": "valid_pass_a", "latency_seconds": 10.0, "http_status": 200,
+            "record_sha256": qwen_a_sha,
+            "record_provenance_sha256": pilot._record_binding_hash(cap40_report, qwen, pilot.SPLIT, tenth_id, "A", qwen_a_sha),
+            **pilot._usage(qwen, {"estimated_cost": 0.002}),
+        },
+        pilot._new_attempt_row(fixture["seed"], qwen, tenth_id, "b"),  # attempt #40 = dispatch_reserved
+    ]
+    cap40_report["skipped"] = []
+    cap40_report["status"] = "running"
+    pilot._write_reports(cap40_dir, cap40_report)
+    orig_cap40_bytes = (cap40_dir / "run.json").read_bytes()
+
+    plan40 = pilot.plan_resume(cap40_dir, fixture["manifest"], fixture["protocol"])
+    assert len(plan40["attempts"]) == 40 and plan40["remaining_budget"] == 0 and plan40["max_new_requests"] == 0
+    assert plan40["attempts"][-1]["status"] == "unknown"
+
+    # Streamlit AppTest renders attempt #40 as unknown, 40/40 attempts, no Resume button, original file untouched.
+    monkeypatch.setattr(pilot, "REPORT_DIR", cap40_dir)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(fixture["workspace"]["manifest_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(fixture["workspace"]["data_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(fixture["workspace"]["db_path"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(fixture["workspace"]["total"]))
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.session_state["workspace_view"] = "API Cost Pilot"
+    at.run()
+    assert not at.exception and not at.error
+    assert "40/40 attempts" in at.caption[1].value
+    assert not at.button
+    attempts_df = at.dataframe[2].value
+    assert attempts_df.iloc[-1]["status"] == "unknown"
+    assert attempts_df.iloc[-1]["cost_basis"] == "unknown"
+    assert (cap40_dir / "run.json").read_bytes() == orig_cap40_bytes
+
+
+def test_api_pilot_fatal_stop_persistence_429_and_repeated_transport_errors(tmp_path, monkeypatch):
+    """Auth/billing/model stops stay non-resumable; 429 and repeated consecutive transport errors stop safely without retry."""
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+
+    # 1. Auth (401), billing (402), and unexpected_model keep stopped state across resume attempts.
+    for mode, expected_reason in (("401", "auth_error"), ("402", "billing_error"), ("unexpected_model", "unexpected_model")):
+        rdir = tmp_path / f"fatal-{mode}"
+        calls = []
+
+        def fatal_post(session, url, *, headers, json: dict, timeout, allow_redirects, _mode=mode):
+            calls.append(json["model"])
+            resp = pilot.requests.Response()
+            if _mode == "unexpected_model":
+                resp.status_code = 200
+                resp._content = store_mod.canonical_json({"model": "wrong/model", "choices": []}).encode()
+            else:
+                resp.status_code = int(_mode)
+                resp._content = b"{}"
+            return resp
+
+        monkeypatch.setattr(pilot.requests.Session, "post", fatal_post)
+        res = pilot.run_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", rdir, None
+        )
+        assert len(calls) == 1 and res["status"] == "stopped" and res["stop_reason"] == expected_reason
+
+        plan = pilot.plan_resume(rdir, fixture["manifest"], fixture["protocol"])
+        assert plan["resumable"] is False and plan["blocked_stop_reason"] == expected_reason and plan["max_new_requests"] == 0
+
+        monkeypatch.setattr(
+            pilot.requests.Session, "post",
+            lambda *_a, **_kw: pytest.fail("Fatal stopped run must NEVER dispatch on resume."),
+        )
+        with pytest.raises(ValueError, match="remains stopped"):
+            pilot.resume_pilot(fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", rdir)
+
+    # 2. HTTP 429 stops safely immediately with 0 retries.
+    r429 = tmp_path / "run-429"
+    calls_429 = []
+
+    def post_429(session, url, *, headers, json: dict, timeout, allow_redirects):
+        calls_429.append(json["model"])
+        resp = pilot.requests.Response()
+        resp.status_code = 429
+        resp._content = store_mod.canonical_json({"error": "RAW_429_SECRET synthetic-key"}).encode()
+        return resp
+
+    monkeypatch.setattr(pilot.requests.Session, "post", post_429)
+    res_429 = pilot.run_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", r429, None
+    )
+    assert len(calls_429) == 1
+    assert res_429["status"] == "stopped" and res_429["stop_reason"] == "rate_limit"
+    assert res_429["attempts"][0]["error_scope"] == "run"
+    raw_429 = (r429 / "run.json").read_text(encoding="utf-8")
+    assert "RAW_429_SECRET" not in raw_429 and "synthetic-key" not in raw_429
+
+    # 3. Repeated consecutive connection/transport errors (2 in a row) stop safely without retry.
+    r_conn = tmp_path / "run-repeated-conn"
+    calls_conn = []
+
+    def post_conn(session, url, *, headers, json: dict, timeout, allow_redirects):
+        calls_conn.append(json["model"])
+        raise pilot.requests.ConnectionError("RAW_CONN_SECRET synthetic-key")
+
+    monkeypatch.setattr(pilot.requests.Session, "post", post_conn)
+    res_conn = pilot.run_pilot(
+        fixture["dataset"], fixture["manifest"], fixture["protocol"], fixture["seed"], "synthetic-key", r_conn, None
+    )
+    assert len(calls_conn) == pilot.CONSECUTIVE_TRANSPORT_ERROR_LIMIT == 2
+    assert res_conn["status"] == "stopped" and res_conn["stop_reason"] == "repeated_transport_error"
+    assert res_conn["attempts"][0]["error_scope"] == "pair"
+    assert res_conn["attempts"][1]["error_scope"] == "run"
+    assert res_conn["attempts"][1]["error_type"] == "ConnectionError"
+    raw_conn = (r_conn / "run.json").read_text(encoding="utf-8")
+    assert "RAW_CONN_SECRET" not in raw_conn and "synthetic-key" not in raw_conn
+
+
+def test_api_pilot_resume_preview_and_stale_plan_reconfirmation(tmp_path, monkeypatch):
+    """Preview shows model/ID/Pass & max requests; stale plan hash under lock blocks POST and asks to re-confirm."""
+    from annotation import api_cost_pilot as pilot
+    from annotation.runner import _publish_json
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "preview-pilot"
+    resume_dir = pilot.default_resume_dir(source_dir)
+    _seed_37_attempt_run(fixture, source_dir)
+    tenth_id = fixture["sample_ids"][9]
+    qwen = pilot.MODELS[1]
+
+    # 1. Direct API check: stale expected_plan_sha256 raises PilotPlanChangedError under lock with 0 POSTs.
+    initial_plan = pilot.plan_resume(source_dir, fixture["manifest"], fixture["protocol"])
+    assert initial_plan["max_new_requests"] == 2
+    assert initial_plan["planned_requests"] == [
+        {"model": qwen, "split": "train", "sample_id": tenth_id, "pass": "A"},
+        {"model": qwen, "split": "train", "sample_id": tenth_id, "pass": "B"},
+    ]
+
+    monkeypatch.setattr(
+        pilot.requests.Session, "post",
+        lambda *_a, **_kw: pytest.fail("Stale expected_plan_sha256 must never send POST."),
+    )
+    with pytest.raises(pilot.PilotPlanChangedError):
+        pilot.resume_pilot(
+            fixture["dataset"], fixture["manifest"], fixture["protocol"], "synthetic-key", source_dir,
+            expected_plan_sha256="0" * 64,
+        )
+
+    # 2. Streamlit AppTest: preview renders model/ID/Pass & max requests; state drift before click blocks POST & asks re-confirm.
+    ui_calls = []
+
+    def ui_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        current = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        pass_name = current["attempts"][-1]["pass"].lower()
+        ui_calls.append((json["model"], pass_name))
+        return _make_mock_deepinfra_response(json["model"], pass_name, f"SENTINEL_REF_SECRET_{tenth_id}")
+
+    monkeypatch.setattr(pilot, "REPORT_DIR", source_dir)
+    monkeypatch.setattr(pilot.requests.Session, "post", ui_post)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(fixture["workspace"]["manifest_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(fixture["workspace"]["data_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(fixture["workspace"]["db_path"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(fixture["workspace"]["total"]))
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.session_state["workspace_view"] = "API Cost Pilot"
+    at.run()
+    assert not at.exception and not at.error
+    assert ui_calls == []
+    assert any("up to 2 paid requests" in c.value for c in at.caption)
+    preview_df = at.dataframe[-1].value
+    assert list(preview_df["model"]) == [qwen, qwen]
+    assert list(preview_df["sample_id"]) == [tenth_id, tenth_id]
+    assert list(preview_df["pass"]) == ["A", "B"]
+
+    # Simulate another session completing Qwen #10 Pass A (with valid run-bound hash) BEFORE the user clicks Resume.
+    src_bytes = (source_dir / "run.json").read_bytes()
+    src_sha = hashlib.sha256(src_bytes).hexdigest()
+    src_report = store_mod.strict_loads(src_bytes.decode("utf-8"))
+    qwen_dir = pilot._pair_record_dir(resume_dir / "records", qwen, pilot.SPLIT, tenth_id)
+    _publish_json(qwen_dir / "pass_a.json", _valid_a(tenth_id))
+    rec_sha = hashlib.sha256((qwen_dir / "pass_a.json").read_bytes()).hexdigest()
+    rec_bind = pilot._record_binding_hash(src_report, qwen, pilot.SPLIT, tenth_id, "A", rec_sha)
+    drifted_report = {
+        **src_report,
+        "status": "stopped",
+        "stop_reason": "rate_limit",
+        "is_resume": True,
+        "source_report_sha256": src_sha,
+        "attempts": [
+            *src_report["attempts"],
+            {
+                "split": pilot.SPLIT, "seed": fixture["seed"], "sample_id": tenth_id, "model": qwen,
+                "pass": "A", "attempted": True, "status": "valid_pass_a",
+                "record_sha256": rec_sha, "record_provenance_sha256": rec_bind,
+                "latency_seconds": 8.0, "http_status": 200, **pilot._usage(qwen, {"estimated_cost": 0.002}),
+            },
+        ],
+    }
+    pilot._write_reports(resume_dir, drifted_report)
+    pilot._sync_ledger(source_dir, drifted_report, source_report_sha256=src_sha, resume_started=True)
+
+    # First click sees stale preview hash -> sends 0 POSTs, shows re-confirmation warning, updates preview to 1 request (B).
+    at.button(key="api_pilot_resume_btn").click().run()
+    assert not at.exception and not at.error
+    assert ui_calls == []
+    assert any("changed since preview" in w.value.lower() for w in at.warning)
+    assert any("up to 1 paid requests" in c.value for c in at.caption)
+    updated_preview_df = at.dataframe[-1].value
+    assert list(updated_preview_df["pass"]) == ["B"]
+
+    # Second click confirms the updated preview -> dispatches ONLY Qwen #10 Pass B (1 POST) and finishes.
+    at.button(key="api_pilot_resume_btn").click().run()
+    assert not at.exception and not at.error
+    assert ui_calls == [(qwen, "b")]
+    assert not at.button
+    assert (source_dir / "run.json").read_bytes() == src_bytes
+
+
+@pytest.mark.parametrize("stop_on_b", [False, True], ids=["finished", "stopped"])
+def test_api_pilot_resume_selects_new_report(tmp_path, monkeypatch, stop_on_b):
+    from annotation import api_cost_pilot as pilot
+
+    fixture = _build_api_pilot_fixture(tmp_path, monkeypatch)
+    source_dir = tmp_path / "pilot"
+    _seed_37_attempt_run(fixture, source_dir)
+    source_json = (source_dir / "run.json").read_bytes()
+    source_csv = (source_dir / "attempts.csv").read_bytes()
+    resume_dir = pilot.default_resume_dir(source_dir)
+    ui_calls = []
+
+    def ui_post(session, url, *, headers, json: dict, timeout, allow_redirects):
+        report = store_mod.strict_loads((resume_dir / "run.json").read_text(encoding="utf-8"))
+        row = report["attempts"][-1]
+        name = row["pass"].lower()
+        ui_calls.append((json["model"], row["sample_id"], name))
+        if stop_on_b and name == "b":
+            response = pilot.requests.Response()
+            response.status_code = 429
+            response._content = b"{}"
+            return response
+        return _make_mock_deepinfra_response(json["model"], name, "synthetic-reference")
+
+    monkeypatch.setattr(pilot, "REPORT_DIR", source_dir)
+    monkeypatch.setattr(pilot.requests.Session, "post", ui_post)
+    monkeypatch.setenv("DEEPINFRA_API_KEY", "synthetic-key")
+    monkeypatch.setenv("MMCQA_ANNOTATION_MANIFEST_DIR", str(fixture["workspace"]["manifest_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DATA_DIR", str(fixture["workspace"]["data_dir"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_DB_PATH", str(fixture["workspace"]["db_path"]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(fixture["workspace"]["total"]))
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=120)
+    at.session_state["workspace_view"] = "API Cost Pilot"
+    at.run()
+    assert not at.exception and not at.error
+    assert ui_calls == []
+    assert any("37/40 attempts" in caption.value for caption in at.caption)
+
+    at.button(key="api_pilot_resume_btn").click().run()
+    assert not at.exception and not at.error
+    expected_calls = [(pilot.MODELS[1], fixture["sample_ids"][-1], name) for name in ("a", "b")]
+    assert ui_calls == expected_calls
+    assert at.radio(key="api_pilot_run_view").value == pilot.RESUMED_RUN_LABEL
+    status = "stopped" if stop_on_b else "finished"
+    assert any("39/40 attempts" in c.value and c.value.endswith(status) for c in at.caption)
+    summary = at.dataframe[0].value.set_index("model")
+    assert summary.loc[pilot.MODELS[1], "paired_complete"] == (9 if stop_on_b else 10)
+    if stop_on_b:
+        assert any("rate_limit" in w.value for w in at.warning)
+
+    at.run()
+    assert at.radio(key="api_pilot_run_view").value == pilot.RESUMED_RUN_LABEL
+    assert ui_calls == expected_calls
+
+    at.radio(key="api_pilot_run_view").set_value(pilot.CURRENT_RUN_LABEL).run()
+    assert not at.exception and not at.error
+    assert at.radio(key="api_pilot_run_view").value == pilot.CURRENT_RUN_LABEL
+    assert any("37/40 attempts" in caption.value for caption in at.caption)
+    assert ui_calls == expected_calls
+    assert (source_dir / "run.json").read_bytes() == source_json
+    assert (source_dir / "attempts.csv").read_bytes() == source_csv

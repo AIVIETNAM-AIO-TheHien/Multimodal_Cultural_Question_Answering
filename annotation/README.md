@@ -165,9 +165,21 @@ Choose **Strict A+B live pilot** for the current run. It uses the same default
 seed and reserves `results/annotation/api_cost_pilot/live-strict-ab/` when the
 Run button is clicked. **Structured follow-up** and **Previous live report**
 open the saved reports in `live-structured/` and `live/`, respectively.
-The pilot stops on a transport, HTTP or model identity error. Refresh to view saved
-progress and download `run.json` and `attempts.csv`. The JSON records dispatch
-reservations, so an interrupted request may have an unknown outcome or cost.
+An individual transport or transient server error blocks Pass B for that
+`(model, split, sample_id)` pair without stopping the other model or remaining
+samples. Auth/billing (`401`/`402`/`403`) and model/config mismatches stop the
+run and remain stopped on resume; `429` rate limits, repeated consecutive
+transport errors, report/ledger write errors, or reaching the cumulative
+40-attempt cap also stop safely without auto-retry. Only safe exception class
+names are stored, never raw messages or keys. Each original run has one
+canonical resume directory (`live-strict-ab-resume/`), one lock file, and one
+cumulative attempts ledger; alternate resume paths and missing or regressed
+checkpoints are rejected before any POST. Pre-POST dispatch reservations count
+toward the 40-attempt cap and display as `unknown` if interrupted, even when no
+work remains to resume. Pass B loads the reference only after Pass A passes
+schema validation and matches its run-bound record hash. Before resuming in the
+app, review the planned model/ID/Pass preview and max request count; under the
+run lock, any plan hash drift blocks dispatch and requires re-confirmation.
 The pilot requests `reasoning_effort: "none"` for both models. Output caps are
 1,024 tokens for A and 2,048 for B. Both passes request strict `json_schema`
 decoding for their fields and types. The full protocol schema still validates
