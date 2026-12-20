@@ -95,7 +95,7 @@ jobs:
             fi
             run_reasoning="true"
             echo "Both annotation/reasoning_pilot.py and tests/test_reasoning_pilot.py are present on target '$target_branch'; running reasoning pilot tests."
-          elif [[ "$has_reasoning" -eq 0 && "$has_reasoning_test" -eq 0 && "$has_api_cost_pilot" -eq 0 && ( "$target_branch" == "main" || "$target_branch" == "EDA" ) ]]; then
+          elif [[ "$has_reasoning" -eq 0 && "$has_reasoning_test" -eq 0 && "$has_api_cost_pilot" -eq 0 && ( ( "$target_branch" == "main" && "$run_runner" == "false" ) || ( "$target_branch" == "EDA" && "$run_runner" == "true" ) ) ]]; then
             run_reasoning="false"
             if [[ "$run_runner" == "false" ]]; then
               echo "Explicit legacy main exception: skipping tests/test_reasoning_pilot.py on target '$target_branch' because runner, annotation/api_cost_pilot.py, and reasoning pilot files are all absent."

@@ -123,10 +123,12 @@ These candidates apply to annotation. Qwen3.6-27B remains a QA baseline, and
 the paired Train experiment retains its existing configuration.
 
 1. Keep both existing 30-item Train pilots. The human labels independently
-   before viewing any model suggestions. For calibration, run both candidates
-   on the same already-human-labeled Train IDs as needed. Use pilot disagreements
-   to clarify the codebook. Obtain approval before changing the taxonomy or
-   schema, then freeze the taxonomy, prompts and schema before the audit.
+   before viewing any model suggestions. For calibration, obtain separate
+   explicit approval after independent human labels lock before running both
+   candidates live on the same already-human-labeled Train IDs. Use pilot
+   disagreements to clarify the codebook. Obtain approval before changing the
+   taxonomy or schema, then freeze the taxonomy, prompts and schema before the
+   audit.
 2. Use the same 192 Train and 48 Dev audit IDs and the same frozen protocol for
    both candidates. Keep model suggestions hidden from the human auditor. Score
    each model against the human labels. Use the audit only for evaluation and
