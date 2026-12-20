@@ -46,14 +46,8 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check -r annotation/requirements.txt pytest
 
-      - name: Run shared annotation tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pytest -q -ra tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py tests/test_reasoning_pilot.py
-
-      - name: Check annotation runner availability
-        id: runner_check
+      - name: Check annotation layout and feature guards
+        id: layout_check
         shell: bash
         env:
           TARGET_BASE_REF: ${{ github.base_ref }}
@@ -63,37 +57,81 @@ jobs:
           target_branch="${TARGET_BASE_REF:-$TARGET_REF_NAME}"
           has_runner=0
           has_runner_test=0
+          has_reasoning=0
+          has_reasoning_test=0
+          has_api_cost_pilot=0
+
           if [[ -f annotation/runner.py ]]; then
             has_runner=1
           fi
           if [[ -f tests/test_annotation_runner.py ]]; then
             has_runner_test=1
           fi
+          if [[ -f annotation/reasoning_pilot.py ]]; then
+            has_reasoning=1
+          fi
+          if [[ -f tests/test_reasoning_pilot.py ]]; then
+            has_reasoning_test=1
+          fi
+          if [[ -f annotation/api_cost_pilot.py ]]; then
+            has_api_cost_pilot=1
+          fi
 
           if [[ "$has_runner" -eq 1 && "$has_runner_test" -eq 1 ]]; then
+            run_runner="true"
             echo "Both annotation/runner.py and tests/test_annotation_runner.py are present on target '$target_branch'; running runner tests and fake CLI verification."
-            echo "run_runner=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          elif [[ "$has_runner" -eq 0 && "$has_runner_test" -eq 0 && "$target_branch" == "main" && "$has_api_cost_pilot" -eq 0 && "$has_reasoning" -eq 0 && "$has_reasoning_test" -eq 0 ]]; then
+            run_runner="false"
+            echo "Explicit legacy main exception: skipping tests/test_annotation_runner.py and fake CLI verification on target 'main' because annotation/runner.py, tests/test_annotation_runner.py, annotation/api_cost_pilot.py, annotation/reasoning_pilot.py, and tests/test_reasoning_pilot.py are all absent."
+          else
+            echo "::error::Annotation runner check failed on target '$target_branch' (annotation/runner.py=$has_runner, tests/test_annotation_runner.py=$has_runner_test, annotation/api_cost_pilot.py=$has_api_cost_pilot, annotation/reasoning_pilot.py=$has_reasoning, tests/test_reasoning_pilot.py=$has_reasoning_test). Both runner files are required on EDA, on any tree with dependent features, and whenever either runner file is present."
+            exit 1
           fi
 
-          if [[ "$has_runner" -eq 0 && "$has_runner_test" -eq 0 && "$target_branch" == "main" ]]; then
-            echo "Explicit main-branch exception: skipping tests/test_annotation_runner.py and fake CLI verification on target 'main' because both annotation/runner.py and tests/test_annotation_runner.py are absent."
-            echo "run_runner=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [[ "$has_reasoning" -eq 1 && "$has_reasoning_test" -eq 1 ]]; then
+            if [[ "$run_runner" != "true" ]]; then
+              echo "::error::Annotation reasoning check failed on target '$target_branch': reasoning pilot files require both annotation/runner.py and tests/test_annotation_runner.py."
+              exit 1
+            fi
+            run_reasoning="true"
+            echo "Both annotation/reasoning_pilot.py and tests/test_reasoning_pilot.py are present on target '$target_branch'; running reasoning pilot tests."
+          elif [[ "$has_reasoning" -eq 0 && "$has_reasoning_test" -eq 0 && "$has_api_cost_pilot" -eq 0 && ( "$target_branch" == "main" || "$target_branch" == "EDA" ) ]]; then
+            run_reasoning="false"
+            if [[ "$run_runner" == "false" ]]; then
+              echo "Explicit legacy main exception: skipping tests/test_reasoning_pilot.py on target '$target_branch' because runner, annotation/api_cost_pilot.py, and reasoning pilot files are all absent."
+            else
+              echo "Explicit legacy EDA exception: skipping tests/test_reasoning_pilot.py on target '$target_branch' because annotation/api_cost_pilot.py, annotation/reasoning_pilot.py, and tests/test_reasoning_pilot.py are all absent (runner-only legacy layout)."
+            fi
+          else
+            echo "::error::Annotation reasoning check failed on target '$target_branch' (annotation/runner.py=$has_runner, tests/test_annotation_runner.py=$has_runner_test, annotation/api_cost_pilot.py=$has_api_cost_pilot, annotation/reasoning_pilot.py=$has_reasoning, tests/test_reasoning_pilot.py=$has_reasoning_test). Both reasoning pilot files are required on the current feature codebase and whenever either file is present; an absent reasoning pair is allowed only on legacy main or EDA layouts lacking annotation/api_cost_pilot.py."
+            exit 1
           fi
 
-          echo "::error::Annotation runner check failed on target '$target_branch' (annotation/runner.py present=$has_runner, tests/test_annotation_runner.py present=$has_runner_test). Both files are required on EDA and whenever either file is present."
-          exit 1
+          echo "run_runner=$run_runner" >> "$GITHUB_OUTPUT"
+          echo "run_reasoning=$run_reasoning" >> "$GITHUB_OUTPUT"
+
+      - name: Run shared annotation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -ra tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py
+
+      - name: Run reasoning pilot tests
+        if: steps.layout_check.outputs.run_reasoning == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -ra tests/test_reasoning_pilot.py
 
       - name: Run annotation runner tests
-        if: steps.runner_check.outputs.run_runner == 'true'
+        if: steps.layout_check.outputs.run_runner == 'true'
         shell: bash
         run: |
           set -euo pipefail
           python -m pytest -q -ra tests/test_annotation_runner.py
 
       - name: Run annotation runner fake CLI smoke test
-        if: steps.runner_check.outputs.run_runner == 'true'
+        if: steps.layout_check.outputs.run_runner == 'true'
         shell: bash
         run: |
           set -euo pipefail
