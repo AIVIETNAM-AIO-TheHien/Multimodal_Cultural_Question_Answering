@@ -206,6 +206,10 @@ For each model, the projected cost for 1,000 Dev samples is 1,000 times the mean
 combined cost of a validated A+B pair. This projection needs all 10 pairs and
 known costs for both passes. It estimates one model and excludes GPU fees.
 Train and Dev may differ in image sizes, reference lengths and token usage.
+The API Cost Pilot measures API cost and schema feasibility only and is distinct
+from annotation quality or audit qualification; keep its outputs hidden from
+human annotators until human annotations lock, and make no unsupported exposure
+claims from it.
 [MiMo API](https://deepinfra.com/XiaomiMiMo/MiMo-V2.6-Flash/api) ·
 [Qwen API](https://deepinfra.com/Qwen/Qwen3.5-397B-A17B/api)
 
@@ -252,7 +256,7 @@ a local fake client. It requires no network or API key.
 ```sh
 python -m annotation.runner --mode audit --demo --dry-run --output-dir results/annotation/machine/demo
 python -m annotation.runner --mode audit --demo --output-dir results/annotation/machine/demo
-python -m pytest -q tests/test_annotation_runner.py
+python -m pytest -q -ra tests/test_annotation_runner.py
 ```
 
 Dry-run prints the planned IDs and models with zero requests and no output
@@ -298,12 +302,14 @@ python -m annotation.validator --pass a results/annotation/exports/pass_a.jsonl
 python -m annotation.validator --pass b results/annotation/exports/pass_b.jsonl
 ```
 
-To run the annotation tests in a dedicated CPU environment, install pytest
-alongside the app dependencies.
+To run the offline annotation tests in a dedicated CPU environment matching
+[annotation-ci.yml](../.github/workflows/annotation-ci.yml), install pytest
+alongside the app dependencies:
 
 ```sh
 python -m pip install pytest
-python -m pytest -q tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py
+python -m pytest -q -ra tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py tests/test_reasoning_pilot.py
+python -m pytest -q -ra tests/test_annotation_runner.py
 ```
 
 Provide one object in a `.json` file or one object per nonblank line in a
