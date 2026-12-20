@@ -206,10 +206,10 @@ For each model, the projected cost for 1,000 Dev samples is 1,000 times the mean
 combined cost of a validated A+B pair. This projection needs all 10 pairs and
 known costs for both passes. It estimates one model and excludes GPU fees.
 Train and Dev may differ in image sizes, reference lengths and token usage.
-The API Cost Pilot measures API cost and schema feasibility only and is distinct
-from annotation quality or audit qualification; keep its outputs hidden from
-human annotators until human annotations lock, and make no unsupported exposure
-claims from it.
+The API Cost Pilot measures API cost and schema feasibility only and is
+independent of annotation quality or audit qualification. Sample overlap alone
+does not establish annotator exposure. Keep pilot outputs hidden from human
+annotators until human annotations lock.
 [MiMo API](https://deepinfra.com/XiaomiMiMo/MiMo-V2.6-Flash/api) ·
 [Qwen API](https://deepinfra.com/Qwen/Qwen3.5-397B-A17B/api)
 
@@ -273,8 +273,10 @@ and an explicit `--output-dir`.
 That model ID only configures the fake client run. To inspect local dataset IDs,
 omit `--demo` and include `--dry-run`. Audit uses the verified frozen audit
 manifest, and bulk lists all 1,000 labeled Dev IDs. Devtest is rejected.
-Live model image input, response format, billed tokens and latency still need
-an approved smoke test.
+Offline runner preparation is complete. Independent of past cost-only API pilot
+runs, the approval-gated live qualification smoke on already-human-labeled Train
+items remains pending to verify live image input, JSON schema support, billed
+tokens, and latency before calibration or audit.
 
 ## 4. Progress and exports
 
@@ -308,9 +310,18 @@ alongside the app dependencies:
 
 ```sh
 python -m pip install pytest
-python -m pytest -q -ra tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py tests/test_reasoning_pilot.py
+python -m pytest -q -ra tests/test_annotation_validator.py tests/test_annotation_sampling.py tests/test_annotation_app.py
+python -m pytest -q -ra tests/test_reasoning_pilot.py
 python -m pytest -q -ra tests/test_annotation_runner.py
 ```
+
+In [annotation-ci.yml](../.github/workflows/annotation-ci.yml), a layout guard
+runs before test collection. On the current feature tree, CI runs shared tests
+and requires both the reasoning pilot suite and the runner suite plus fake CLI
+smoke check. Documented legacy `EDA` layouts lacking `annotation/api_cost_pilot.py`
+run shared tests plus runner checks and explicitly skip reasoning tests.
+Documented legacy `main` layouts lacking the runner and dependent features run
+shared tests only and explicitly skip runner and reasoning checks.
 
 Provide one object in a `.json` file or one object per nonblank line in a
 `.jsonl` file. Each record carries `sample_id`, `taxonomy_version` equal to `"0.2"`
