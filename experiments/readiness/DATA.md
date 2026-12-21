@@ -1,0 +1,19 @@
+# External MENA data inventory · 2026-12-21
+
+All four sources are quarantined. The [manifest](external-sources.json) records the public URLs, revisions or snapshots, declared licenses, byte counts and SHA-256 values of 12 original files. For a fresh copy, download each source to its relative `local` path under `data/external_mena/`, verify size and digest and preserve any mismatches separately. Keep this cache ignored. The local derived views in `candidates_20261221/` are a one-time analysis export. The smoke tests use synthetic inputs and need no downloads.
+
+## Choosing evidence for English questions about MENA images
+
+| Source | Local view and coverage | Proposed use and risk |
+| --- | --- | --- |
+| [UNESCO World Heritage](https://data.unesco.org/explore/dataset/whc001/) | `unesco_arab_states_en.jsonl`, 102 of 1,273 sites, 101 with text | Start with named landmarks. Check missing metadata. The UNESCO Arab States region differs from MENA. CC BY-SA 4.0. |
+| [Diwanpedia](https://huggingface.co/datasets/diwanpedia/diwanpedia) | `diwan_en.jsonl` and `diwan_ar.jsonl`, 1,428 English and 1,352 Arabic articles across 24 country codes | Try English cultural facts and Arabic aliases. Only 10 English and 4 Arabic entries marked reviewed. Check assertions against cited sources. CC BY-SA 4.0. |
+| [CulturalGround](https://huggingface.co/datasets/neulab/CulturalGround) | `culturalground_saudi_en_candidates.jsonl`, 2,252 English QA pairs, 2,005 distinct image hashes, 920 entities | Candidate visual instruction tuning. Resolve each image member inside the Saudi tar.gz. Saudi coverage is narrow. The dataset card lists Apache 2.0. Verify individual media rights. Separate enriched records for Iran and Saudi Arabia are available for entity lookup. |
+| [QCRI ArabicCulturalQA](https://huggingface.co/datasets/QCRI/ArabicCulturalQA) | `arabic_culturalqa_train_en_text_only.jsonl`, 1,992 English open questions from Train | Text-only auxiliary ablation. Measure whether adding it increases guessing without image evidence. Preserve NC and share-alike restrictions under CC BY-NC-SA 4.0. |
+
+## Screening and experimental gates
+
+- The Saudi English assessment filter kept 2,568 of 3,257 rows with image_matches true and overall_issue equal to the string "None". Of 2,118 requested member paths, one was missing and one was excluded by near-image screening. Image screening used SHA-256 and 64-bit perceptual hashes (Hamming distance at most 6) against the 12,000 competition image fingerprints. Further QA checks included normalized Train/Dev question matching and duplicate checks. See local `summary.json` for counts excluding UNESCO.
+- Before admission, verify provenance, attribution and usage permissions, manually review ambiguous matches, and remove semantic QA, document and visual overlap with held-out groups. Split by entity and image family before fitting. Keep QA answers out of retrieval. Follow [participation rules](https://mmcultureqa-semeval27.github.io/participate/) and [project decisions](../../docs/DECISIONS.md). Never tune on Devtest.
+- After blind Train error analysis, test missing knowledge with no context, shuffled passages, retrieved passages and manually verified evidence on identical items. Track evidence Recall@3 and paired answer scores. A local BM25 probe for "old city of Sanaa Yemen" ranked Zabid first. Test transliteration variants before changing the retriever. This probe measures no competition accuracy.
+- If verified evidence helps but retrieval misses, improve retrieval first. If failures involve reading text, test OCR separately. For persistent grounding or answer-style errors, compare Train-only LoRA with and without screened external data on the same held-out groups. Check per-country changes to detect Saudi bias. Follow the [experiment guide](README.md) before advancing.
