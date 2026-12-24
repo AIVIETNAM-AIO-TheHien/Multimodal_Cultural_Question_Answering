@@ -120,6 +120,36 @@ def test_search_validation_rejects_bad_inputs(
         dense.search(queries, corpus, ids, k=k)  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    ("queries", "corpus", "ids"),
+    [
+        ([[True, 1]], [[1, 1]], ["doc"]),
+        ([[1, 1]], [[True, 1]], ["doc"]),
+        ([[1.0, False]], [[1.0, 1.0]], ["doc"]),
+        ([[1.0, 1.0]], [[False, 1.0]], ["doc"]),
+        ([[np.bool_(True), 1]], [[1, 1]], ["doc"]),
+        ([[1, 1]], [[1, np.bool_(False)]], ["doc"]),
+        ([[1.0, np.bool_(True)]], [[1.0, 1.0]], ["doc"]),
+        ([[1.0, 1.0]], [[np.bool_(False), 1.0]], ["doc"]),
+        (((True, 1),), [[1, 1]], ["doc"]),
+        ([np.array([True, False]), np.array([1.0, 0.0])], [[1.0, 0.0]], ["doc"]),
+        ([[1.0, 0.0]], [np.array([True, False]), np.array([1.0, 0.0])], ["a", "b"]),
+        (np.array([[1.0, 0.0]]), np.array([[True, False]]), ["doc"]),
+    ],
+)
+def test_search_rejects_mixed_bool_sequences(
+    queries: object,
+    corpus: object,
+    ids: list[str],
+) -> None:
+    with pytest.raises(ValueError):
+        dense.search(queries, corpus, ids, k=1)
+
+
+def test_search_accepts_numeric_python_sequences() -> None:
+    assert dense.search([[1, 0]], [[1, 0], [0, 1.0]], ["a", "b"], k=1) == [["a"]]
+
+
 def test_evaluate_metrics_exact_values() -> None:
     rankings = [
         ["a", "b", "c"],       # hit@1=1, hit@3=1, mrr=1.0, recall=2/2=1.0

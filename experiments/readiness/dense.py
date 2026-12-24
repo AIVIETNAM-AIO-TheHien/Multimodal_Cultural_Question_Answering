@@ -45,7 +45,25 @@ def _validate_unique_ids(ids: object, name: str, *, allow_empty: bool = False) -
     return cleaned
 
 
+def _reject_bool_values(value: object, name: str) -> None:
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must contain real numeric values")
+    if isinstance(value, np.ndarray):
+        if value.dtype == np.bool_:
+            raise ValueError(f"{name} must contain real numeric values")
+        return
+    if isinstance(value, memoryview):
+        if value.format.endswith("?"):
+            raise ValueError(f"{name} must contain real numeric values")
+        return
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for item in value:
+            _reject_bool_values(item, name)
+
+
 def _normalize_2d(vectors: object, name: str) -> np.ndarray:
+    if not isinstance(vectors, np.ndarray):
+        _reject_bool_values(vectors, name)
     arr = np.asarray(vectors)
     is_real = np.issubdtype(arr.dtype, np.integer) or np.issubdtype(arr.dtype, np.floating)
     if arr.dtype == np.bool_ or not is_real:
