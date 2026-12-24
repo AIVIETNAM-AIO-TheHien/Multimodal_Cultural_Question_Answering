@@ -16,6 +16,8 @@ Evidence reviewed 2026-12-02 on branch `EDA` with the Phase 2 annotation changes
 
 ## Active work, blockers and next action
 
+The [offline research lab](plans/completed/2026-12-25-offline-lab.md) uses external candidates and synthetic score fixtures. Its [screening and retrieval results](../experiments/readiness/REPORT.md) do not advance annotation or select an intervention.
+
 The next documented research task is v0.2 codebook calibration. Resume **Pilot Round 1** first (1 Pass A draft only, 0 completed pairs in `runtime/annotation.sqlite3` under `results/annotation`), keeping API cost pilot outputs hidden until human annotations lock, and use the [Phase 2 plan](plans/active/2026-12-02-annotation-phase-2.md) to record progress. Track L4 extended Devtest verification and remaining Colab smoke/telemetry items in the [L4 extended plan](plans/active/2026-12-04-l4-extended-zeroshot.md).
 
 1. Complete the two Train pilots under the [two-pass protocol](../annotation/README.md). Use pilot disagreements to clarify the codebook, then freeze the taxonomy, prompts and schema before the audit.

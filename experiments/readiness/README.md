@@ -2,6 +2,8 @@
 
 See [MENA data inventory and admission checks](DATA.md) for the separate local research cache.
 
+Use the [offline lab CLI](LAB.md) for document retrieval, verified multimodal exports and paired confidence intervals. The [December probe report](REPORT.md) records the local inputs, results and limitations.
+
 Local, offline CPU readiness smoke checks for lexical retrieval (`rank_bm25` + exact-cosine FAISS `IndexFlatIP`) and tiny randomly initialized PEFT LoRA (`transformers` + `peft` + `safetensors`), plus a short decision guide aligned with [ROADMAP](../../docs/ROADMAP.md) and [DECISIONS](../../docs/DECISIONS.md).
 
 > **Scope boundary:** No research intervention is selected yet. This kit verifies local software mechanics only. It does **not** modify baseline dependencies (`requirements.txt`, `environment.yml`, `annotation/requirements.txt`), does **not** touch datasets, private results, credentials, or annotation state, and does **not** download models or run GPU/production jobs. No empirical results are claimed or reported here.
