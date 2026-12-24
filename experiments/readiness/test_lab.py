@@ -504,3 +504,47 @@ def test_paired_rejects_bad_inputs(work_dir: Path) -> None:
     )
     with pytest.raises(ValueError, match="finite number"):
         lab.run_paired(good_b, c_bool)
+
+
+def test_paired_rejects_single_group_and_single_resample(work_dir: Path) -> None:
+    tmp_path = work_dir
+
+    # 1. Valid aligned inputs (multiple rows, matching IDs and groups) with only one group
+    one_grp_b = _write_jsonl(
+        tmp_path / "one_grp_b.jsonl",
+        [
+            {"id": "1", "group": "g1", "f1": 0.6},
+            {"id": "2", "group": "g1", "f1": 0.8},
+        ],
+    )
+    one_grp_c = _write_jsonl(
+        tmp_path / "one_grp_c.jsonl",
+        [
+            {"id": "1", "group": "g1", "f1": 0.7},
+            {"id": "2", "group": "g1", "f1": 0.9},
+        ],
+    )
+    out_one_grp = tmp_path / "one_grp_out.json"
+    with pytest.raises(ValueError, match="At least 2 distinct image groups"):
+        lab.run_paired(one_grp_b, one_grp_c, out_path=out_one_grp)
+    assert not out_one_grp.exists()
+
+    # 2. Valid aligned inputs with two groups but only a single bootstrap replicate
+    two_grp_b = _write_jsonl(
+        tmp_path / "two_grp_b.jsonl",
+        [
+            {"id": "1", "group": "g1", "f1": 0.6},
+            {"id": "2", "group": "g2", "f1": 0.8},
+        ],
+    )
+    two_grp_c = _write_jsonl(
+        tmp_path / "two_grp_c.jsonl",
+        [
+            {"id": "1", "group": "g1", "f1": 0.7},
+            {"id": "2", "group": "g2", "f1": 0.9},
+        ],
+    )
+    out_single_rep = tmp_path / "single_rep_out.json"
+    with pytest.raises(ValueError, match="n_resamples must be >= 2"):
+        lab.run_paired(two_grp_b, two_grp_c, out_path=out_single_rep, n_resamples=1)
+    assert not out_single_rep.exists()

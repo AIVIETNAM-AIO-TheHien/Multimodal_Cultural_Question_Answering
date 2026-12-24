@@ -75,9 +75,10 @@ Optional flags: `--top-k 3`, `--rrf-k 60`, `--excerpt-chars 240`.
 ### Input Schema
 
 - **`--baseline` and `--candidate` (JSONL):** Precomputed per-example official F1 rows with required fields `id` (unique non-empty string), `group` (non-empty image-group string), and `f1` (finite float/int, non-boolean).
-- Requires exact identical ID sets and identical `group` per `id` across both files. Does **not** compute official BERTScore F1.
+- Requires exact identical ID sets, identical `group` per `id` across both files, and at least **2 distinct image groups** (`n_groups >= 2`). Does **not** compute official BERTScore F1.
 
 ### Bootstrap Method & Output
 
 - Resamples **image groups** with replacement (weighted by group example counts when aggregating each replicate mean difference), streaming one replicate at a time in `O(G + R)` memory with no giant 2D arrays.
+- Requires at least **2 distinct image groups** (`n_groups >= 2`) and **`--n-resamples >= 2`**; fewer groups or a single bootstrap replicate fail with `ValueError` before producing a CI.
 - Prints deterministic JSON to stdout (and writes `--out` exclusively if provided) containing `baseline_mean_f1`, `candidate_mean_f1`, `observed_diff_f1`, `bootstrap_mean_diff_f1`, `bootstrap_std_diff_f1`, `ci_low`, `ci_high`, `ci_95`, `ci_strictly_above_zero`, and `ci_strictly_below_zero`.

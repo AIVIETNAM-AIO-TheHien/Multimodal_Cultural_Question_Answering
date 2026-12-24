@@ -877,8 +877,10 @@ def run_paired(
     """Run seeded image-group paired bootstrap over precomputed per-example F1 scores."""
     import numpy as np
 
-    if n_resamples < 1:
-        raise ValueError("n_resamples must be >= 1")
+    if n_resamples < 2:
+        raise ValueError(
+            f"n_resamples must be >= 2 to compute a paired bootstrap CI (got {n_resamples})"
+        )
     if not (0.0 < alpha < 1.0):
         raise ValueError("alpha must be strictly between 0 and 1")
     if out_path is not None:
@@ -916,6 +918,10 @@ def run_paired(
 
     sorted_groups = sorted(group_stats.keys())
     n_groups = len(sorted_groups)
+    if n_groups < 2:
+        raise ValueError(
+            f"At least 2 distinct image groups are required for paired bootstrap CI (got {n_groups})"
+        )
     group_counts = np.array([group_stats[g][0] for g in sorted_groups], dtype=np.float64)
     group_base_sums = np.array([group_stats[g][1] for g in sorted_groups], dtype=np.float64)
     group_cand_sums = np.array([group_stats[g][2] for g in sorted_groups], dtype=np.float64)
@@ -939,7 +945,7 @@ def run_paired(
         float(val) for val in np.quantile(boot_diffs, [alpha / 2.0, 1.0 - alpha / 2.0])
     )
     boot_mean = float(boot_diffs.mean())
-    boot_std = float(boot_diffs.std(ddof=1)) if n_resamples > 1 else 0.0
+    boot_std = float(boot_diffs.std(ddof=1))
 
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -1018,7 +1024,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_paired.add_argument("--seed", type=int, default=42, help="Bootstrap RNG seed (default: 42).")
     p_paired.add_argument(
-        "--n-resamples", type=int, default=2000, help="Number of bootstrap resamples (default: 2000)."
+        "--n-resamples",
+        type=int,
+        default=2000,
+        help="Number of bootstrap resamples (minimum 2; default: 2000).",
     )
     p_paired.add_argument(
         "--alpha", type=float, default=0.05, help="Two-sided alpha for CI (default: 0.05 -> 95% CI)."
