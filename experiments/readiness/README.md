@@ -1,5 +1,7 @@
 # MMQA Offline CPU Readiness Kit
 
+See [dense retrieval](DENSE.md) for cosine search, metrics and rank fusion, and the [external encoder report](ENCODERS.md) for image controls and text retrieval experiments.
+
 See [MENA data inventory and admission checks](DATA.md) for the separate local research cache.
 
 Use the [offline lab CLI](LAB.md) for document retrieval, verified multimodal exports and paired confidence intervals. The [December probe report](REPORT.md) records the local inputs, results and limitations.
