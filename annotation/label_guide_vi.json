@@ -1,0 +1,447 @@
+{
+  "A": {
+    "Chủ đề (domain)": [
+      [
+        "food_beverage",
+        "Câu hỏi nhắm vào món ăn, thức uống, chế biến hoặc phục vụ.",
+        "Hỏi đây là món gì."
+      ],
+      [
+        "clothing",
+        "Câu hỏi nhắm vào quần áo, đồ đội đầu hoặc phụ kiện đeo trên người.",
+        "Hỏi kiểu khăn đội đầu."
+      ],
+      [
+        "architecture",
+        "Câu hỏi nhắm vào công trình, cấu kiện, phố xá hoặc hạ tầng xây dựng.",
+        "Hỏi về hình dáng tháp của nhà thờ Hồi giáo."
+      ],
+      [
+        "religion_rituals",
+        "Câu hỏi nhắm vào nghi lễ, thực hành tôn giáo, công dụng hoặc ý nghĩa thiêng.",
+        "Hỏi vai trò của giá đỡ kinh trong nghi lễ."
+      ],
+      [
+        "arts_crafts",
+        "Câu hỏi nhắm vào tác phẩm, kỹ nghệ chế tác, trang trí hoặc biểu diễn.",
+        "Hỏi họa tiết trên bộ ấm chén."
+      ],
+      [
+        "everyday_life",
+        "Câu hỏi nhắm vào giao thông, mua bán, công việc, thể thao, sự kiện thế tục hoặc cảnh quan.",
+        "Hỏi hoạt động của người bán ở chợ."
+      ],
+      [
+        "other_or_unknown",
+        "Chủ thể rõ nhưng ngoài sáu nhóm, hoặc chủ thể chưa xác định được. Chọn nhãn con tương ứng.",
+        "Hỏi một lá cờ thế tục, hoặc hỏi đám đông với bối cảnh chưa rõ."
+      ]
+    ],
+    "Nhóm con / food_beverage": [
+      [
+        "dish_beverage",
+        "Nhận diện món hoặc đồ uống đã thành phẩm, hoặc nhóm món trong ảnh.",
+        "Hỏi các loại thức ăn trong hộp."
+      ],
+      [
+        "ingredients_preparation",
+        "Hỏi thành phần, chế biến, lắp ráp món hoặc cách bảo quản.",
+        "Hỏi sản phẩm dùng loại dầu gì."
+      ],
+      [
+        "utensils_serving",
+        "Hỏi dụng cụ ăn uống, thiết bị phục vụ hoặc cách chúng được dùng khi dọn món.",
+        "Hỏi khay và tách dùng để phục vụ trà thế nào."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm ẩm thực và đồ uống nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / clothing": [
+      [
+        "garments_headwear",
+        "Hỏi loại, thiết kế, kiểu mặc hoặc cách đội của trang phục.",
+        "Hỏi cách quấn khăn đang đội."
+      ],
+      [
+        "jewelry_accessories",
+        "Hỏi trang sức, đồng hồ, thắt lưng hoặc phụ kiện đeo riêng.",
+        "Hỏi hình dạng mặt dây chuyền."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm trang phục nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / architecture": [
+      [
+        "building_landmark",
+        "Hỏi danh tính, vị trí hoặc lịch sử của toàn bộ công trình hay địa danh xây dựng.",
+        "Hỏi tên công trình phía sau bãi biển."
+      ],
+      [
+        "features_materials",
+        "Hỏi cấu kiện, hình dáng, chất liệu hoặc chi tiết xây dựng của công trình.",
+        "Hỏi các tháp nổi bật của một công trình."
+      ],
+      [
+        "urban_infrastructure",
+        "Hỏi cảnh quan đường phố, bố cục đô thị hoặc chức năng của một hệ thống hạ tầng.",
+        "Hỏi đặc điểm của con phố trong ảnh."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm kiến trúc nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / religion_rituals": [
+      [
+        "ritual_festival",
+        "Hỏi buổi lễ, hành động nghi lễ hoặc hoạt động mang chức năng tôn giáo.",
+        "Hỏi những gì người tham dự đang làm trong buổi lễ đã xác định."
+      ],
+      [
+        "sacred_objects_symbols",
+        "Hỏi vật, dấu hiệu, văn bản hoặc không gian qua công dụng hay ý nghĩa thiêng.",
+        "Hỏi giá đỡ kinh được dùng làm gì trong nghi lễ."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm tôn giáo và nghi lễ nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / arts_crafts": [
+      [
+        "fine_art_heritage",
+        "Hỏi tác phẩm mỹ thuật hoặc hiện vật di sản như tranh, phù điêu, tượng.",
+        "Hỏi lịch sử của một bức phù điêu."
+      ],
+      [
+        "crafts_materials",
+        "Hỏi cách chế tác, vật liệu hoặc họa tiết với trọng tâm là kỹ nghệ.",
+        "Hỏi họa tiết trên ấm trà. Công dụng phục vụ trà thuộc utensils_serving."
+      ],
+      [
+        "performance",
+        "Hỏi âm nhạc, điệu múa, nhạc cụ đang được chơi hoặc hình thức biểu diễn.",
+        "Hỏi người trong ảnh chơi nhạc cụ gì."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm nghệ thuật và thủ công nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / everyday_life": [
+      [
+        "transport_commerce",
+        "Hỏi phương tiện, hãng vận chuyển, hoạt động đi lại, mua bán hoặc chợ.",
+        "Hỏi tên hãng vận chuyển từ một phương tiện."
+      ],
+      [
+        "sports_public_events",
+        "Hỏi môn thể thao, khán giả hoặc sự kiện công cộng thế tục.",
+        "Hỏi hoạt động của nhóm người trên sân bóng."
+      ],
+      [
+        "daily_life_landscape",
+        "Hỏi công việc, hoạt động thường ngày hoặc cảnh quan tự nhiên.",
+        "Hỏi nhân viên y tế đang làm gì."
+      ],
+      [
+        "unknown",
+        "Xác định được nhóm đời sống nhưng chưa đủ căn cứ chọn nhóm con. Ghi căn cứ còn thiếu trong evidence_notes.",
+        "Chỉ dùng sau khi loại khả năng gán nhóm con có căn cứ."
+      ]
+    ],
+    "Nhóm con / other_or_unknown": [
+      [
+        "out_of_scope",
+        "Đã biết rõ chủ thể và chủ thể nằm ngoài sáu nhóm chính.",
+        "Hỏi nhận diện một lá cờ thế tục làm chủ thể riêng."
+      ],
+      [
+        "unknown",
+        "Chủ thể hoặc nhóm chủ đề chưa phân giải được. Ghi chỗ mơ hồ trong evidence_notes.",
+        "Chưa phân biệt được một đám đông là sự kiện thế tục hay nghi lễ."
+      ]
+    ],
+    "Intent": [
+      [
+        "identification",
+        "Hỏi tên hoặc loại của đối tượng.",
+        "Đây là món gì?"
+      ],
+      [
+        "description",
+        "Hỏi đặc điểm, hoạt động, số lượng hoặc nội dung chữ nhìn thấy.",
+        "Có bao nhiêu chiếc cốc? Dòng chữ ghi gì?"
+      ],
+      [
+        "location",
+        "Hỏi đối tượng ở đâu hoặc có nguồn gốc địa lý từ đâu.",
+        "Công trình này nằm ở thành phố nào?"
+      ],
+      [
+        "explanation",
+        "Hỏi lý do, cách thức, mục đích hoặc ý nghĩa.",
+        "Biểu tượng trên lá cờ có ý nghĩa gì?"
+      ],
+      [
+        "comparison",
+        "Yêu cầu đối chiếu tường minh giữa đối tượng hoặc thời điểm. Một phép so sánh tính là một ý hỏi.",
+        "Hai chiếc cốc khác nhau về hoa văn ra sao?"
+      ],
+      [
+        "other",
+        "Dùng khi ý hỏi nằm ngoài năm nhóm hoặc chưa xác định được mục đích hỏi. Thiếu chứng cứ vẫn giữ intent nếu xác định được.",
+        "Hỏi xác nhận một mệnh đề có/không khi câu hỏi không thuộc năm nhóm."
+      ]
+    ],
+    "Kỹ năng": [
+      [
+        "visual_perception",
+        "Cần xem dấu hiệu, vị trí, số lượng hoặc đọc chữ trong ảnh.",
+        "Đếm cửa sổ nhìn thấy."
+      ],
+      [
+        "entity_recognition",
+        "Cần liên hệ dấu hiệu với một thực thể cụ thể có tên.",
+        "Nhận ra một hãng bay từ màu sơn và logo. Chép tên in sẵn chỉ cần đọc chữ."
+      ],
+      [
+        "cultural_historical_geographical_knowledge",
+        "Cần biết một dữ kiện về truyền thống, thời kỳ, địa điểm hoặc mối liên hệ.",
+        "Xác định niên đại bức phù điêu khi ảnh không ghi năm."
+      ],
+      [
+        "reasoning",
+        "Phải kết hợp ít nhất hai tiền đề để rút ra kết luận. Ghi ngắn các tiền đề đã dùng.",
+        "Dùng hướng mũi tên và vị trí các ngã rẽ để suy ra lối đi."
+      ]
+    ],
+    "Căn cứ (A và B)": [
+      [
+        "direct_visual",
+        "Bằng chứng đến từ đặc điểm, hành động hoặc vị trí quan sát được trên ảnh.",
+        "Thấy ba chiếc cốc trên khay."
+      ],
+      [
+        "readable_text",
+        "Chữ liên quan trong ảnh đọc lại được đủ chắc. Dùng nhãn này cho nội dung chữ.",
+        "Nhãn sản phẩm ghi tên một nguyên liệu."
+      ],
+      [
+        "question_provided",
+        "Câu hỏi cho sẵn một tiền đề liên quan.",
+        "Câu hỏi nêu phố ở Amman. Câu hỏi «ở đâu?» chưa cung cấp địa điểm."
+      ],
+      [
+        "external_knowledge",
+        "Với A, nêu dữ kiện cụ thể cần đối chiếu. Với B, ghi rõ dữ kiện cần đối chiếu hoặc đã kiểm chứng độc lập.",
+        "Năm xây công trình cần hồ sơ có thể kiểm chứng."
+      ],
+      [
+        "insufficient_or_conflicting",
+        "Nêu cụ thể dấu hiệu thiếu, mơ hồ hay xung đột. Có thể chọn cùng nhãn khác khi chúng ứng với các ý hỏi khác nhau.",
+        "Ảnh cho thấy hình mặt dây, phần chữ khắc liên quan bị nhòe."
+      ]
+    ],
+    "Nguồn gán quốc gia": [
+      [
+        "question",
+        "Câu hỏi gắn quốc gia với chủ thể một cách tường minh.",
+        "Câu hỏi gọi đây là trang phục Saudi Arabia. Gắn quốc gia với trang phục."
+      ],
+      [
+        "readable_text",
+        "Chữ đọc được trong ảnh nêu mối liên hệ giữa chủ thể và quốc gia.",
+        "Chữ «Made in Tunisia» là căn cứ cho xuất xứ sản phẩm."
+      ],
+      [
+        "diagnostic_visual",
+        "Có dấu hiệu thị giác đủ rõ để nhận diện quốc gia theo quan hệ đang xét.",
+        "Cờ nhận diện chắc chắn cho biết quốc gia lá cờ đại diện."
+      ],
+      [
+        "named_entity",
+        "Nhận diện chắc một thực thể và biết mối liên hệ cụ thể của nó với quốc gia.",
+        "Quốc gia của hãng bay có thể xác định theo hãng. Địa điểm chụp cần căn cứ riêng."
+      ],
+      [
+        "none",
+        "Không đủ căn cứ gắn quốc gia. Đặt name, attributed_to và basis là null.",
+        "Họa tiết phổ biến ở nhiều quốc gia trong vùng."
+      ]
+    ],
+    "Loại ảnh": [
+      [
+        "photo",
+        "Ảnh chụp thông thường hoặc một khung hình video. Chữ chèn giữ nguyên loại ảnh nền.",
+        "Ảnh đường phố có chữ ghi tên địa điểm."
+      ],
+      [
+        "archival_image",
+        "Ảnh nhận ra là tư liệu lịch sử hoặc bản quét ảnh tư liệu.",
+        "Bản quét một ảnh lịch sử rõ nguồn gốc tư liệu."
+      ],
+      [
+        "document_or_graphic",
+        "Nội dung chính là bản đồ, minh họa, tài liệu hoặc đồ họa.",
+        "Bản đồ thành phố dạng minh họa."
+      ],
+      [
+        "composite",
+        "Nhiều ảnh được ghép có chủ đích thành một ảnh.",
+        "Hai ảnh toàn cảnh đặt cạnh nhau trong cùng khung."
+      ],
+      [
+        "unknown",
+        "Không xác định chắc loại ảnh.",
+        "Mảnh ảnh cắt nhỏ không đủ để nhận ra định dạng gốc."
+      ]
+    ],
+    "Cờ thuộc tính ảnh": [
+      [
+        "small_or_unreadable_text",
+        "Chữ có thể liên quan nhưng quá nhỏ hoặc mờ, chưa đọc được đáng tin.",
+        "Không đọc được tên trên bảng hiệu dù đã phóng ảnh."
+      ],
+      [
+        "watermark",
+        "Thấy dấu bản quyền, dấu kho ảnh hoặc dấu nhận diện chủ sở hữu.",
+        "Ảnh có dấu kho ảnh và vẫn thấy rõ chủ thể."
+      ],
+      [
+        "low_quality",
+        "Mờ, che khuất hoặc nén ảnh đến mức cản trở việc kiểm chứng.",
+        "Mặt dây bị che quá nhiều nên khó xác nhận hình dáng."
+      ]
+    ]
+  },
+  "B": {
+    "Dạng trả lời": [
+      [
+        "name",
+        "Tên riêng hoặc tên loại. Nhiều mục cùng dạng được yêu cầu theo tập hợp thường là list.",
+        "Tên công trình hoặc tên loại trang phục."
+      ],
+      [
+        "list",
+        "Câu hỏi yêu cầu liệt kê một tập hợp các mục.",
+        "Liệt kê các món trong hộp."
+      ],
+      [
+        "attribute",
+        "Đặc điểm phi số, hoạt động hoặc phần chép chữ ngắn.",
+        "Màu của khăn hoặc dòng chữ ghi trên biển."
+      ],
+      [
+        "number",
+        "Câu trả lời là số đếm, mốc ngày/năm hoặc đại lượng chủ yếu biểu thị bằng số.",
+        "Số chiếc cốc hoặc năm xây dựng."
+      ],
+      [
+        "explanation",
+        "Cần giải thích thực chất về nguyên nhân, chức năng, lịch sử hoặc ý nghĩa.",
+        "Vì sao vật này được dùng trong nghi lễ."
+      ],
+      [
+        "mixed",
+        "Cần ít nhất hai dạng trả lời khác nhau. Chỉ tính các phần câu hỏi yêu cầu.",
+        "Nêu tên của vật rồi giải thích công dụng của nó."
+      ],
+      [
+        "other",
+        "Dạng trả lời rõ nhưng nằm ngoài các dạng trên.",
+        "Một câu trả lời độc lập có hoặc không."
+      ],
+      [
+        "unknown",
+        "Không phân loại được dạng trả lời hoặc đáp án tham chiếu thiếu hay không dùng được.",
+        "Tham chiếu rỗng. Có thể vẫn đánh giá answerability từ ảnh và câu hỏi."
+      ]
+    ],
+    "Mức hỗ trợ claim": [
+      [
+        "grounded",
+        "Ảnh hoặc câu hỏi đủ để hỗ trợ claim. Ghi dấu hiệu cụ thể trong notes.",
+        "Claim «có ba cốc» có căn cứ khi nhìn thấy đủ ba cốc."
+      ],
+      [
+        "external_needed",
+        "Claim là một dữ kiện cụ thể có thể đối chiếu qua nguồn độc lập ngoài ảnh và câu hỏi.",
+        "Năm xây một công trình đã nhận diện có thể tra từ hồ sơ của công trình."
+      ],
+      [
+        "unsupported",
+        "Thiếu căn cứ thiết yếu, claim mang tính suy đoán, hoặc chưa xác định được chủ thể để đối chiếu.",
+        "Suy đoán chất liệu là bạc chỉ vì mặt dây có ánh kim."
+      ],
+      [
+        "conflicting",
+        "Bằng chứng đáng tin trực tiếp bác bỏ claim. Ghi rõ chỗ xung đột.",
+        "Tham chiếu nói có bốn cốc trong khi cả khay chỉ có ba cốc hiện rõ."
+      ]
+    ],
+    "Khả năng trả lời": [
+      [
+        "answerable",
+        "Ảnh và câu hỏi đủ căn cứ cho mọi ý thiết yếu.",
+        "Ảnh cho thấy toàn bộ số cốc mà câu hỏi yêu cầu đếm."
+      ],
+      [
+        "partially_answerable",
+        "Ảnh hoặc câu hỏi đủ căn cứ cho một số ý thiết yếu, các ý còn lại cần thêm căn cứ.",
+        "Nhìn được hình mặt dây, chưa xác nhận được chất liệu."
+      ],
+      [
+        "requires_external_knowledge",
+        "Chưa ý thiết yếu nào có đủ căn cứ từ ảnh/câu hỏi, nhưng tất cả có thể giải bằng dữ kiện bên ngoài xác định được.",
+        "Hỏi năm xây của một công trình đã được nêu tên, ảnh và câu hỏi không cho năm."
+      ],
+      [
+        "unanswerable",
+        "Không ý thiết yếu nào có căn cứ đủ hoặc hướng xác minh cụ thể.",
+        "Hỏi chép nội dung biển, ảnh quá mờ và không xác định được biển nào để đối chiếu."
+      ],
+      [
+        "unknown",
+        "Thông tin hiện có không đủ để đánh giá được khả năng trả lời.",
+        "Chủ thể hoặc ý hỏi mơ hồ đến mức chưa xác định được cần kiểm chứng điều gì."
+      ]
+    ],
+    "Bất định tham chiếu": [
+      [
+        "missing_or_unusable",
+        "Ưu tiên 1. Tham chiếu vắng hoặc không thể diễn giải. Đặt answer_type = unknown. Có thể để required_claims rỗng nếu không tách được claim.",
+        "Đáp án tham chiếu rỗng hoặc vô nghĩa."
+      ],
+      [
+        "conflicting",
+        "Ưu tiên 2. Có mâu thuẫn chứng minh được giữa tham chiếu và bằng chứng đáng tin.",
+        "Tham chiếu nói bốn cốc, ảnh cho thấy chỉ có ba cốc."
+      ],
+      [
+        "unsupported_detail",
+        "Ưu tiên 3. Tham chiếu bỏ sót một ý thiết yếu hoặc đưa chi tiết thiết yếu chưa được kiểm chứng.",
+        "Câu hỏi hỏi hình và chất liệu, tham chiếu chỉ nêu hình."
+      ],
+      [
+        "hedged_or_ambiguous",
+        "Ưu tiên 4. Tham chiếu dùng cách nói dè dặt hoặc có nhiều cách hiểu hợp lý.",
+        "Sau đối chiếu, điểm còn lại là câu tham chiếu có hai cách đọc hợp lý."
+      ],
+      [
+        "none_observed",
+        "Ưu tiên 5. Sau rà soát không thấy các vấn đề ở bốn mức trên.",
+        "Tham chiếu đủ các ý cần thiết và khớp những gì kiểm tra được."
+      ]
+    ]
+  }
+}

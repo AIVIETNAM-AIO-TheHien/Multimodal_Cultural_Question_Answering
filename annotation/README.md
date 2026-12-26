@@ -84,8 +84,16 @@ In Streamlit, open **Hướng dẫn** for the cohort map and labeling steps. In
 **Gán nhãn thủ công**, the overview shows both pilot rounds and their combined
 progress from the configured SQLite database. Select **Pilot vòng 1 · Train**
 to start. **Tiếp tục mẫu chưa xong** resumes within the selected queue. The
-manual workflow runs locally. The separate API Cost Pilot uses ten seeded Train
-IDs per model and creates its own reports.
+manual workflow runs locally. Use **Tra nhãn Pass A** or **Tra nhãn Pass B**
+next to the current question and form, or open both lookup tables in
+**Hướng dẫn**. Each table shows the canonical code, Vietnamese name, when
+to use it, and an example. The 60 frozen Train pilot questions have a local
+Vietnamese translation below the English source in both passes. The app
+matches translations to the SHA-256 of the exact English text. Human Audit
+uses the original English questions.
+
+The separate API Cost Pilot uses ten seeded Train IDs per model and creates
+its own reports.
 
 | Pass | Sample input | Annotation output |
 | --- | --- | --- |

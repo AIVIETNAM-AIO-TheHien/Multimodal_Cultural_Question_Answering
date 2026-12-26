@@ -19,6 +19,7 @@ from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 import annotation.app as app_mod
+import annotation.guide as guide_mod
 import annotation.store as store_mod
 from annotation.store import (
     ActiveTimeTracker,
@@ -667,6 +668,17 @@ def test_apptest_sentinel_reference_inaccessible_in_pass_a_after_navigation(
     store = AnnotationStore(ws["db_path"], manifest, protocol)
 
     locked_sid, blind_sid = ws["p1_ids"][0], ws["p1_ids"][1]
+    translations = tmp_path / "questions_vi.json"
+    question_rows = DatasetRepository(ws["data_dir"])
+    translations.write_text(
+        json.dumps({
+            hashlib.sha256(question_rows.load_pass_a_input(sid, "train")["question"].encode("utf-8")).hexdigest():
+                f"Bản dịch {sid} <script>literal</script>"
+            for sid in (locked_sid, blind_sid)
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(guide_mod, "_TRANSLATIONS_PATH", translations)
     # Lock Pass A ONLY on locked_sid; keep blind_sid in Pass A.
     store.complete_pass_a(locked_sid, _valid_a(locked_sid), expected_version=0)
 
@@ -697,6 +709,13 @@ def test_apptest_sentinel_reference_inaccessible_in_pass_a_after_navigation(
     assert f"SENTINEL_REF_SECRET_{blind_sid}" not in visible_b
     assert f"SENTINEL_REF_SECRET_{blind_sid}" not in state_b
     assert ref_reads == [(locked_sid, "train")]
+    assert f"Bản dịch {locked_sid} <script>literal</script>" in [el.value for el in at.text]
+    lookup_b = at.selectbox(key="b_manual_label_lookup_B")
+    assert "Mức hỗ trợ claim" in lookup_b.options and "Căn cứ (A và B)" in lookup_b.options
+    lookup_b.set_value("Mức hỗ trợ claim").run()
+    assert not at.exception
+    assert any("| Có căn cứ |" in el.value
+               and "`grounded`" in el.value for el in at.markdown)
 
     # Navigate from Pass B (locked_sid) to Pass A (blind_sid) via Next button.
     at.button(key="nav_next_btn").click().run()
@@ -723,6 +742,11 @@ def test_apptest_sentinel_reference_inaccessible_in_pass_a_after_navigation(
     # Source question with markdown/HTML payload is rendered literally via st.text, NOT st.markdown.
     literal_texts = [el.value for el in at.text]
     markdown_texts = "\n".join(el.value for el in at.markdown)
+    assert f"Bản dịch {blind_sid} <script>literal</script>" in literal_texts
+    assert f"Bản dịch {locked_sid}" not in visible_a
+    assert "<script>literal</script>" not in markdown_texts
+    assert "Mức hỗ trợ claim" not in at.selectbox(key="manual_label_lookup_A").options
+    assert "`architecture` | Kiến trúc" in markdown_texts
     assert any("**Injected** [link](http://example.invalid) <script>alert(1)</script>" in t for t in literal_texts)
     assert "<script>alert(1)</script>" not in markdown_texts
 
@@ -2723,6 +2747,11 @@ def test_apptest_vietnamese_guide_and_frozen_pilot_progress(tmp_path, monkeypatc
     guide = "\n".join(el.value for el in at.markdown)
     for text in ("10 Train", "60 Train", "192 Train + 48 Dev", "1.000 Dev", "dish_beverage"):
         assert text in guide
+    at.selectbox(key="guide_label_lookup_A").set_value("Nhóm con / food_beverage").run()
+    assert any("`utensils_serving` | Dụng cụ và cách phục vụ" in el.value for el in at.markdown)
+    at.selectbox(key="guide_label_lookup_B").set_value("Khả năng trả lời").run()
+    assert any("`partially_answerable` | Trả lời được một phần" in el.value for el in at.markdown)
+    assert not ws["db_path"].exists()
 
     at.radio(key="workspace_view").set_value("Annotation").run()
     assert not at.exception and not at.error
@@ -2748,3 +2777,23 @@ def test_apptest_vietnamese_guide_and_frozen_pilot_progress(tmp_path, monkeypatc
     assert not at.exception and not at.error
     assert any(h.value == "Điều kiện mở Human Audit" for h in at.subheader)
     assert not any(b.key == "freeze_submit_btn" for b in at.button)
+
+
+def test_apptest_question_translation_only_for_matching_train_pilot_text(tmp_path, monkeypatch):
+    question = "What is shown?"
+    translations = tmp_path / "questions_vi.json"
+    translations.write_text(
+        json.dumps({hashlib.sha256(question.encode("utf-8")).hexdigest(): "Ảnh cho thấy gì?"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(guide_mod, "_TRANSLATIONS_PATH", translations)
+    at = AppTest.from_string(
+        "from annotation.guide import render_question\n"
+        "render_question('What is shown?', 'audit')\n"
+        "render_question('What else is shown?', 'pilot_round_1')\n"
+        "render_question('What is shown?', 'pilot_round_2')\n"
+    ).run()
+    assert not at.exception
+    assert [el.value for el in at.text] == [
+        question, "What else is shown?", question, "Ảnh cho thấy gì?"
+    ]

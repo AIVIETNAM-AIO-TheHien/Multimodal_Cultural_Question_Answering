@@ -19,6 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
 from PIL import Image, ImageOps
 import streamlit as st
 
+from annotation.guide import render_label_lookup, render_question
 from annotation.store import (
     ActiveTimeTracker,
     AnnotationStore,
@@ -642,8 +643,8 @@ def _render_pass_a_workspace(
 
     _render_image_viewer(pass_a_input["image_path"], sample_id)
 
-    st.markdown("**Câu hỏi (nguyên văn)**")
-    st.text(pass_a_input["question"])
+    render_question(pass_a_input["question"], item.batch)
+    render_label_lookup("A", _VI_TAXONOMY_LABELS, context="manual")
 
     draft = copy.deepcopy(state["pass_a_draft"])
     form_col, guide_col = st.columns([1.35, 1.0])
@@ -989,8 +990,7 @@ def _render_pass_b_workspace(
 
     _render_image_viewer(pass_b_input["image_path"], sample_id)
 
-    st.markdown("**Câu hỏi (nguyên văn)**")
-    st.text(pass_b_input["question"])
+    render_question(pass_b_input["question"], item.batch)
 
     st.markdown("**Đáp án tham chiếu (nguyên văn, chỉ Pass B)**")
     ref_text = pass_b_input["reference_answer"]
@@ -998,6 +998,8 @@ def _render_pass_b_workspace(
         st.text("<đáp án tham chiếu trống>")
     else:
         st.text(ref_text)
+
+    render_label_lookup("B", _VI_TAXONOMY_LABELS, context="b_manual")
 
     draft = copy.deepcopy(state["pass_b_draft"])
     form_col, guide_col = st.columns([1.35, 1.0])
@@ -1699,6 +1701,9 @@ def _render_guide() -> None:
 4. Ghi ca khó trong **Góp ý hiệu chỉnh và lịch sử mẫu**. Hoàn thành hai vòng pilot trước khi reviewer freeze protocol để mở Human Audit. Khi so model, xem schema-valid rate, domain accuracy, subcategory macro-F1 và country-label precision/coverage cùng mẫu số.
 """
     )
+    st.header("Tra cứu nhãn v0.2")
+    render_label_lookup("A", _VI_TAXONOMY_LABELS, context="guide")
+    render_label_lookup("B", _VI_TAXONOMY_LABELS, context="guide")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
