@@ -1404,6 +1404,11 @@ class DatasetRepository:
         self._check_manifest_sample(sample_id, split)
         store.require_sample_accessible(sample_id)
         store.require_pass_a_locked(sample_id)
+        return self._load_reference_input(sample_id, split)
+
+    def _load_reference_input(self, sample_id: str, split: str) -> dict[str, Any]:
+        """Project reference fields after the caller enforces its Pass A gate."""
+        self._check_manifest_sample(sample_id, split)
         raw_row = self._reference_loader(sample_id, split)
         projected = prepare_input("b", raw_row)
         safe = validate_safe_image_path(projected["image"], self.data_dir)

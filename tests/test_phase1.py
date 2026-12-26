@@ -92,18 +92,22 @@ else:
 
 def test_progress_update_reuses_legacy_journal(tmp_path):
     _, current_source, revision = benchmark.provenance()
+    compatible_source = "fe330694709d0a5ae69e50ea06880b4dcf13e9ae304555a591b6b7d0a1912c25"
     prior = {"source_sha": "37444a0998cfb5a2c62f860e54119f6aa57295d4dea9fee7015bb84b192390f4",
              "code_revision": "d48da667d2090c9b123fb205bf4e25fe57ed06cb",
              "split": "devtest", "model": {"id": "Qwen/Qwen2.5-Omni-3B", "precision": "nf4"}}
-    current = {**prior, "source_sha": current_source, "code_revision": revision}
+    aliased = {**prior, "source_sha": compatible_source, "code_revision": revision}
     run = tmp_path / "runs" / fingerprint(prior)
     atomic_json(run / "manifest.json", prior)
-    assert worker_output.resume_identity(tmp_path, current) == current
+    assert worker_output.resume_identity(tmp_path, aliased) == aliased
     journal = run / "predictions.jsonl"
     journal.write_text('{"id":"a","answer":"answer","latency_ms":4}\n')
-    assert worker_output.resume_identity(tmp_path, current) == prior
-    changed = {**current, "model": {**current["model"], "precision": "fp16"}}
+    assert worker_output.resume_identity(tmp_path, aliased) == prior
+    changed = {**aliased, "model": {**aliased["model"], "precision": "fp16"}}
     assert worker_output.resume_identity(tmp_path, changed) == changed
+    current = {**prior, "source_sha": current_source, "code_revision": revision}
+    if current_source != compatible_source:
+        assert worker_output.resume_identity(tmp_path, current) == current
 
 
 def test_official_checker_and_no_clobber(tmp_path):

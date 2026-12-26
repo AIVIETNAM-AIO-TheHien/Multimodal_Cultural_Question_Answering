@@ -26,8 +26,8 @@ This repository develops and evaluates open-weight vision-language models on wri
 
 | Phase | Status |
 | --- | --- |
-| 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for seven configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
-| 2 · Sampling and human annotation | Two 30-item Train pilot sets and a 240-item Human Audit are frozen locally. The app is ready for Pilot Round 1. |
+| 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for ten configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
+| 2 · Annotation and Dev error analysis | Two 30-item Train pilots and the 240-item audit have frozen manifests. Model comparison is planned for the audit. Bulk labeling of the 1,000-item Dev split depends on selecting one model that meets the audit gates. |
 | 3–5 · Paired baselines, interventions and confirmation | The roadmap records the proposed experiments, evidence requirements and promotion criteria. |
 
 See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), and the [research report](output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
@@ -45,13 +45,14 @@ See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), a
 
 ## 4. Phase 1 zero-shot benchmarking
 
-Choose the notebook that matches your allocated GPU. The notebooks default to cloning `main`, print the checkout commit, fetch the dataset in Colab, and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
+Choose the notebook that matches your allocated GPU. Notebooks 01–03 default to cloning `main`, while `04_zeroshot_L4_extended.ipynb` defaults to cloning `EDA` (requiring the cloned branch to include the extended L4 benchmark files); all notebooks print the checkout commit, fetch the dataset in Colab, and store results and resume journals on Drive. Run one notebook at a time against the same Drive results folder.
 
 | GPU | Notebook |
 | --- | --- |
 | T4 | [01_zeroshot_T4](notebooks/01_zeroshot_T4.ipynb) |
 | L4 | [02_zeroshot_L4](notebooks/02_zeroshot_L4.ipynb) |
 | A100 | [03_zeroshot_A100](notebooks/03_zeroshot_A100.ipynb) |
+| L4 (extended) | [04_zeroshot_L4_extended](notebooks/04_zeroshot_L4_extended.ipynb) |
 
 | Stage | Items | Purpose |
 | --- | ---: | --- |
@@ -60,11 +61,11 @@ Choose the notebook that matches your allocated GPU. The notebooks default to cl
 | `full-dev` | 1,000 labelled Dev | Evaluate with the official scorer |
 | `devtest` | 1,000 public questions | Export predictions for leaderboard scoring |
 
-The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
+The Dev stages use nested samples shuffled with seed 42. Generation is greedy with a 64-token cap and uses each model's processor and chat template with the shared user text `f"{question}\n{PROMPT}"` (historical `Qwen2.5-Omni-3B` additionally prepends its native `OMNI_SYSTEM` system prompt). `04_zeroshot_L4_extended.ipynb` uses [l4_extended.yaml](configs/l4_extended.yaml) (Gemma 4 E4B BF16, Ministral 3 8B NF4 with empty system role, and Phi-4-multimodal BF16 in an isolated `phi4mm` worker, plus explicit-only Ministral 3 3B fallback), clones `REPO_BRANCH = "EDA"` in a clean Colab runtime (requiring branches to include the extended L4 feature), and blocks `devtest` until matching-protocol `smoke` passes. Set `MODELS` and `PRECISION_OVERRIDES` to select configurations. Set `CU_PER_HOUR` and `PRIOR_CU` to reflect the Colab rate and usage outside the notebook. [GPU profiles](configs/)
 
 ## 5. Evaluation and results
 
-Recorded public Devtest scores, ordered by BERTScore F1. All seven prediction files cover the 1,000 public Devtest IDs. Local `full-dev` scoring uses the separate labelled Dev split. [Score records](results/zeroshot_results.csv) · [Leaderboard](results/leaderboard.csv) · [Saved predictions](results/predictions/)
+Recorded public Devtest scores, ordered by BERTScore F1. All ten prediction files cover the 1,000 public Devtest IDs. Local `full-dev` scoring uses the separate labelled Dev split. [Score records](results/zeroshot_results.csv) · [Leaderboard](results/leaderboard.csv) · [Saved predictions](results/predictions/)
 
 | Model | GPU | Precision | BERTScore F1 |
 | --- | --- | --- | ---: |
@@ -73,8 +74,11 @@ Recorded public Devtest scores, ordered by BERTScore F1. All seven prediction fi
 | Qwen3-VL-8B-Instruct | T4 | NF4 | 0.820864 |
 | Qwen3-VL-4B-Instruct | T4 | NF4 | 0.820047 |
 | Qwen3.5-9B | T4 | NF4 | 0.818256 |
+| Ministral-3-8B-Instruct-2512-BF16 | L4 | NF4 | 0.810673 |
+| gemma-4-E4B-it | L4 | BF16 | 0.803794 |
 | InternVL3_5-8B-HF | T4 | INT8 | 0.785399 |
 | Qwen2.5-Omni-3B | T4 | NF4 | 0.741957 |
+| Phi-4-multimodal-instruct | L4 | BF16 | 0.691135 |
 
 ## 6. Getting started
 
@@ -114,11 +118,10 @@ conda run --prefix $mmcqaEnv python ../mmcultureqa/format_checker/check_format.p
 
 ### 6.3 Phase 2 sampling and annotation
 
-Use a Python 3.11 environment with the local Train and Dev files. To generate the manifests on a new checkout, first put the existing EDA artifacts in `results/eda/`. The sampler and app run on CPU. [EDA inputs](results/eda/README.md) · [Annotation runbook](annotation/README.md)
+Use a Python 3.11 environment with the local Train and Dev files. Verify the existing frozen manifests before opening the app. The sampler and app run on CPU. [EDA inputs](results/eda/README.md) · [Annotation runbook](annotation/README.md)
 
 ```powershell
 python -m pip install -r annotation/requirements.txt
-python -m annotation.sampling
 python -m annotation.sampling --verify
 python -m streamlit run annotation/app.py --server.address 127.0.0.1
 ```

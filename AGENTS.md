@@ -12,3 +12,25 @@ This repository covers SemEval 2027 Task 2, written English questions about MENA
 For competition work, inspect the diff in any sibling organizer checkout before reusing it. Verify current [participation rules](https://mmcultureqa-semeval27.github.io/participate/) and record the organizer checker/scorer revision. Apply the evaluation and submission decisions in [DECISIONS](docs/DECISIONS.md).
 
 Update this entry point when session workflow, project routing or document ownership changes.
+
+## Non-negotiable constraints
+
+- Never fabricate data, citations, or results.
+- Never modify raw datasets or overwrite historical
+  experimental artifacts.
+- Prevent reference-answer and evaluation-data leakage.
+- Preserve approved research and annotation protocols.
+- Obtain approval before paid API runs, expensive
+  GPU experiments, or destructive operations.
+- Never claim successful validation without evidence.
+
+## Continuous improvement
+
+When a recurring failure or workflow issue is found:
+
+- Identify its root cause.
+- Prefer automated checks over repeated instructions.
+- Record reusable findings in the owning document.
+- Propose changes to AGENTS.md when existing
+  instructions are insufficient.
+- Do not silently change project-wide rules.
