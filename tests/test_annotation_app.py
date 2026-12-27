@@ -564,11 +564,11 @@ def test_pilot_gate_audit_freeze_feedback_null_path_and_export(tmp_path: Path) -
     store = AnnotationStore(ws["db_path"], manifest, protocol)
 
     audit_sid = ws["audit_ids"][0]
-    # Audit is blocked before both pilot rounds complete and freeze is persisted.
+    # Audit is blocked until explicit reviewer protocol freeze is persisted.
     with pytest.raises(AuditGateError):
         store.save_draft(audit_sid, "A", _valid_a(audit_sid), expected_version=0)
     with pytest.raises(AuditGateError):
-        store.freeze_protocol("Too early")
+        store.freeze_protocol("   ")
 
     # Complete pilot_round_1 item 0 (with independent feedback) and item 1 (using missing_or_unusable null-path).
     s0, s1 = ws["p1_ids"]
@@ -653,6 +653,95 @@ def test_pilot_gate_audit_freeze_feedback_null_path_and_export(tmp_path: Path) -
         assert zf.read("pass_b.jsonl").decode("utf-8") == bundle.pass_b_jsonl
 
 
+def test_explicit_freeze_allowed_with_zero_or_partial_pilots(tmp_path: Path) -> None:
+    protocol = load_protocol_snapshot()
+
+    # Case 1: Zero pilots completed -> audit blocked before freeze, unlocks after explicit freeze with (0, 0).
+    ws_zero = _build_synthetic_workspace(tmp_path / "zero", p1_count=2, p2_count=1, audit_train_count=1, audit_dev_count=1)
+    manifest_zero = load_frozen_manifests(ws_zero["manifest_dir"], expected_total=ws_zero["total"], verify_with_sampler=False)
+    store_zero = AnnotationStore(ws_zero["db_path"], manifest_zero, protocol)
+    repo_zero = DatasetRepository(ws_zero["data_dir"])
+    audit_sid = ws_zero["audit_ids"][0]
+
+    unlocked, reasons, freeze = store_zero.get_audit_gate_status()
+    assert not unlocked and freeze is None
+    assert reasons == ["Explicit reviewer protocol freeze has not been persisted."]
+    with pytest.raises(AuditGateError):
+        store_zero.save_draft(audit_sid, "A", _valid_a(audit_sid), expected_version=0)
+    with pytest.raises(AuditGateError):
+        repo_zero.load_pass_b_input(audit_sid, "train", store=store_zero)
+    with pytest.raises(AuditGateError):
+        store_zero.freeze_protocol("   ")
+
+    zero_freeze = store_zero.freeze_protocol("Reviewer freeze without pilots.")
+    assert zero_freeze.pilot_round_1_completed == 0
+    assert zero_freeze.pilot_round_2_completed == 0
+
+    reopened_zero = AnnotationStore(ws_zero["db_path"], manifest_zero, protocol)
+    unlocked_after, reasons_after, freeze_after = reopened_zero.get_audit_gate_status()
+    assert unlocked_after and reasons_after == [] and freeze_after is not None
+    assert (freeze_after.pilot_round_1_completed, freeze_after.pilot_round_2_completed) == (0, 0)
+
+    # Protocol cannot be mutated after freeze.
+    with pytest.raises(AuditGateError):
+        reopened_zero.adopt_protocol_revision(protocol)
+
+    # Blind Pass A then locked Pass B remains strictly enforced on audit items.
+    with pytest.raises(PassALockError):
+        repo_zero.load_pass_b_input(audit_sid, "train", store=reopened_zero)
+    with pytest.raises(PassALockError):
+        reopened_zero.save_draft(audit_sid, "B", _valid_b(audit_sid), expected_version=0)
+    locked_a = reopened_zero.complete_pass_a(audit_sid, _valid_a(audit_sid), expected_version=0)
+    with pytest.raises(PassAImmutableError):
+        reopened_zero.save_draft(audit_sid, "A", _valid_a(audit_sid), expected_version=locked_a.version)
+    inp_b = repo_zero.load_pass_b_input(audit_sid, "train", store=reopened_zero)
+    assert inp_b["reference_answer"] == f"SENTINEL_REF_SECRET_{audit_sid}"
+    reopened_zero.complete_pass_b(audit_sid, _valid_b(audit_sid), expected_version=0)
+
+    export_manifest = json.loads(reopened_zero.export_completed_pairs(batch="audit").manifest_json)
+    assert export_manifest["protocol_freeze"]["pilot_round_1_completed"] == 0
+    assert export_manifest["protocol_freeze"]["pilot_round_2_completed"] == 0
+
+    # Protocol drift on disk still re-locks audit in archived mode.
+    tax_drift = tmp_path / "zero_tax_drift"
+    prompts_drift = tmp_path / "zero_prompts_drift"
+    shutil.copytree(DEFAULT_TAXONOMY_DIR, tax_drift)
+    shutil.copytree(DEFAULT_PROMPTS_DIR, prompts_drift)
+    cb = tax_drift / "codebook_v0.2.md"
+    cb.write_text(cb.read_text(encoding="utf-8") + "\n<!-- drifted -->\n", encoding="utf-8")
+    drifted = load_protocol_snapshot(tax_drift, prompts_drift)
+    archived_zero = AnnotationStore(ws_zero["db_path"], manifest_zero, drifted, allow_archived_protocol=True)
+    drifted_unlocked, drifted_reasons, _ = archived_zero.get_audit_gate_status()
+    assert not drifted_unlocked and any("differ" in r for r in drifted_reasons)
+    with pytest.raises(AuditGateError):
+        archived_zero.save_draft(ws_zero["audit_ids"][1], "A", _valid_a(ws_zero["audit_ids"][1]), expected_version=0)
+
+    # Case 2: Partial pilot completion -> records exact completed pair counts (ignoring drafts).
+    ws_part = _build_synthetic_workspace(tmp_path / "partial", p1_count=2, p2_count=1, audit_train_count=1, audit_dev_count=1)
+    manifest_part = load_frozen_manifests(ws_part["manifest_dir"], expected_total=ws_part["total"], verify_with_sampler=False)
+    store_part = AnnotationStore(ws_part["db_path"], manifest_part, protocol)
+
+    p1_done, p1_draft = ws_part["p1_ids"]
+    store_part.complete_pass_a(p1_done, _valid_a(p1_done), expected_version=0)
+    store_part.complete_pass_b(p1_done, _valid_b(p1_done), expected_version=0)
+    store_part.save_draft(p1_draft, "A", _valid_a(p1_draft), expected_version=0)
+
+    part_audit_sid = ws_part["audit_ids"][0]
+    with pytest.raises(AuditGateError):
+        store_part.save_draft(part_audit_sid, "A", _valid_a(part_audit_sid), expected_version=0)
+
+    part_freeze = store_part.freeze_protocol("Reviewer freeze after partial pilot 1.")
+    assert part_freeze.pilot_round_1_completed == 1
+    assert part_freeze.pilot_round_2_completed == 0
+
+    reopened_part = AnnotationStore(ws_part["db_path"], manifest_part, protocol)
+    part_unlocked, part_reasons, part_loaded_freeze = reopened_part.get_audit_gate_status()
+    assert part_unlocked and part_reasons == [] and part_loaded_freeze is not None
+    assert (part_loaded_freeze.pilot_round_1_completed, part_loaded_freeze.pilot_round_2_completed) == (1, 0)
+    reopened_part.complete_pass_a(part_audit_sid, _valid_a(part_audit_sid), expected_version=0)
+    reopened_part.complete_pass_b(part_audit_sid, _valid_b(part_audit_sid), expected_version=0)
+
+
 # ---------------------------------------------------------------------------
 # 6. Streamlit AppTest End-to-End Blindness, Navigation, Claims & CAS Recovery
 # ---------------------------------------------------------------------------
@@ -701,8 +790,15 @@ def test_apptest_sentinel_reference_inaccessible_in_pass_a_after_navigation(
     at = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at.run()
     assert not at.exception
+    # Default landing is locked Human Audit with zero premature reference reads.
+    assert at.session_state["active_batch"] == "audit"
+    assert ref_reads == []
 
-    # Starts on locked_sid (first incomplete sample) in Pass B -> its sentinel reference is rendered as literal text.
+    batch_box = [w for w in at.selectbox if w.key and w.key.startswith("batch_selector__")][0]
+    batch_box.set_value("pilot_round_1").run()
+    assert not at.exception
+
+    # Optional Pilot Round 1 starts on locked_sid (first incomplete sample) in Pass B -> its sentinel reference is rendered as literal text.
     visible_b, state_b = _collect_apptest_visible_and_state(at)
     assert f"SENTINEL_REF_SECRET_{locked_sid}" in visible_b
     assert f"SENTINEL_REF_SECRET_{locked_sid}" not in state_b
@@ -763,9 +859,12 @@ def test_apptest_sentinel_reference_inaccessible_in_pass_a_after_navigation(
     assert persisted.payload["domain"] == "architecture"
     assert persisted.payload["evidence_notes"] == "Auto-saved architectural cue"
 
-    # Full AppTest restart reloads persisted Pass A draft from SQLite after navigating to blind_sid.
+    # Full AppTest restart reloads persisted Pass A draft from SQLite after selecting pilot_round_1 and navigating to blind_sid.
     at_restarted = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at_restarted.run()
+    assert not at_restarted.exception
+    batch_restarted = [w for w in at_restarted.selectbox if w.key and w.key.startswith("batch_selector__")][0]
+    batch_restarted.set_value("pilot_round_1").run()
     assert not at_restarted.exception
     at_restarted.button(key="nav_next_btn").click().run()
     assert not at_restarted.exception
@@ -795,6 +894,9 @@ def test_apptest_pass_b_stable_claim_rows_and_stale_write_recovery(
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at.run()
+    assert not at.exception
+    batch_box = [w for w in at.selectbox if w.key and w.key.startswith("batch_selector__")][0]
+    batch_box.set_value("pilot_round_1").run()
     assert not at.exception
 
     # Add a second required claim row, fill both, then remove row 1 -> row 2 keeps its exact text.
@@ -876,6 +978,93 @@ def test_canonicalize_pass_a_dependent_rules_and_unpresumed_subject_count() -> N
     assert store_mod.validate_payload("a", unselected, protocol.schemas)
 
 
+def test_country_review_resume_lock_and_export(tmp_path: Path) -> None:
+    ws = _build_synthetic_workspace(tmp_path, p1_count=2, p2_count=1, audit_train_count=1, audit_dev_count=1)
+    manifest = load_frozen_manifests(ws["manifest_dir"], expected_total=ws["total"], verify_with_sampler=False)
+    store = AnnotationStore(ws["db_path"], manifest, load_protocol_snapshot())
+    first, second = ws["p1_ids"]
+    review = {"pending": True, "clues": ["Quốc kỳ"], "note": "Cờ có răng cưa"}
+    saved = store.save_draft(first, "A", _valid_a(first, country_review=review), expected_version=0)
+    assert store.find_resume_sample_id("pilot_round_1") == second
+    assert not store.pending_country_reviews("pilot_round_2")
+    with pytest.raises(StaleWriteError):
+        store.save_draft(first, "A", _valid_a(first), expected_version=0)
+    with pytest.raises(store_mod.AnnotationStoreError, match="xác minh"):
+        store.complete_pass_a(first, _valid_a(first), expected_version=saved.version)
+    assert not store.is_pass_a_locked(first)
+    store.save_draft(second, "A", _valid_a(second, country_review=review), expected_version=0)
+    assert store.find_resume_sample_id("pilot_round_1", after=second) == first
+    assert not store.export_completed_pairs().sample_ids
+    resolved = store.save_draft(first, "A", _valid_a(first), expected_version=saved.version)
+    store.complete_pass_a(first, resolved.payload, expected_version=resolved.version)
+    store.complete_pass_b(first, _valid_b(first), expected_version=0)
+    bundle = store.export_completed_pairs()
+    assert bundle.sample_ids == (first,)
+    assert "country_review" not in bundle.pass_a_jsonl
+    assert store.find_resume_sample_id("pilot_round_1") == second
+
+
+def test_apptest_country_review_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = _build_synthetic_workspace(tmp_path, p1_count=1, p2_count=1, audit_train_count=1, audit_dev_count=1)
+    _patch_synthetic_app_manifest_loader(monkeypatch)
+    for key in ("manifest_dir", "data_dir", "db_path"):
+        monkeypatch.setenv("MMCQA_ANNOTATION_" + key.upper(), str(ws[key]))
+    monkeypatch.setenv("MMCQA_ANNOTATION_EXPECTED_TOTAL", str(ws["total"]))
+    manifest = load_frozen_manifests(ws["manifest_dir"], expected_total=ws["total"], verify_with_sampler=False)
+    store = AnnotationStore(ws["db_path"], manifest, load_protocol_snapshot())
+    store.freeze_protocol("Test country review")
+    first, second = ws["audit_ids"]
+    store.save_draft(first, "A", _valid_a(first), expected_version=0)
+    at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+
+    def widget(kind, prefix):
+        return next(w for w in getattr(at, kind) if w.key and w.key.startswith(prefix + "__"))
+
+    widget("button", "lookup_country").click().run()
+    assert not at.exception
+    at.text_input(key="country_lookup_query").set_value("rang cua").run()
+    assert not at.exception
+    assert {m.value for m in at.markdown if m.value in {"**Bahrain**", "**Qatar**"}} == {
+        "**Bahrain**", "**Qatar**"
+    }
+    assert "SENTINEL_REF_SECRET_" not in _collect_apptest_visible_and_state(at)[0]
+    at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    widget("checkbox", "review_open").check().run()
+    widget("button", "review_defer").click().run()
+    assert at.error and not store.pending_country_reviews("audit")
+    assert at.session_state["active_sample_id"] == first
+    widget("multiselect", "review_clues").set_value(["Quốc kỳ", "Chữ viết"])
+    widget("text_area", "review_note").set_value("Cờ cạnh biển hiệu")
+    # A concurrent edit must block the navigation and preserve the local note.
+    other = store.get_record(first, "A")
+    store.save_draft(first, "A", _valid_a(first, evidence_notes="Concurrent edit"), expected_version=other.version)
+    widget("button", "review_defer").click().run()
+    assert at.session_state["active_sample_id"] == first
+    assert at.session_state["write_error"]["kind"] == "stale"
+    assert not store.pending_country_reviews("audit")
+    assert store.get_record(first, "A").payload["evidence_notes"] == "Concurrent edit"
+    assert widget("text_area", "review_note").value == "Cờ cạnh biển hiệu"
+    widget("button", "err_force").click().run()
+    widget("button", "review_defer").click().run()
+    assert not at.exception
+    assert at.session_state["active_sample_id"] == second
+    assert store.pending_country_reviews("audit")[first]["note"] == "Cờ cạnh biển hiệu"
+    assert store.get_record(first, "A").payload["evidence_notes"] == "Visible dish on a plate."
+    at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    assert at.session_state["active_sample_id"] == second
+    at.button(key="review_jump__" + first).click().run()
+    assert widget("button", "a_lock_btn").disabled
+    assert widget("text_area", "review_note").value == "Cờ cạnh biển hiệu"
+    assert widget("multiselect", "review_clues").value == ["Quốc kỳ", "Chữ viết"]
+    assert "SENTINEL_REF_SECRET_" not in _collect_apptest_visible_and_state(at)[0]
+    widget("button", "review_resolve").click().run()
+    assert not at.exception and not store.pending_country_reviews("audit")
+    assert not widget("button", "a_lock_btn").disabled
+    widget("button", "a_lock_btn").click().run()
+    assert store.is_pass_a_locked(first)
+    assert not at.exception
+
+
 def test_apptest_audit_batch_visible_and_blocked_until_freeze(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -891,15 +1080,46 @@ def test_apptest_audit_batch_visible_and_blocked_until_freeze(
     at.run()
     assert not at.exception
 
+    # Manual UI defaults directly to Human Audit with visible freeze controls and blocked audit items.
+    assert at.session_state["active_batch"] == "audit"
     batch_box = [w for w in at.selectbox if w.key and w.key.startswith("batch_selector__")][0]
+    assert batch_box.value == "audit"
     assert any("Human Audit" in opt for opt in batch_box.options)
-    batch_box.set_value("audit").run()
-    assert not at.exception
 
-    visible, _state = _collect_apptest_visible_and_state(at)
+    visible, state_blob = _collect_apptest_visible_and_state(at)
     assert "Điều kiện mở Human Audit" in visible
     assert "Audit train question 0?" not in visible
     assert f"SENTINEL_REF_SECRET_{ws['audit_ids'][0]}" not in visible
+    assert f"SENTINEL_REF_SECRET_{ws['audit_ids'][0]}" not in state_blob
+    assert any(b.key == "freeze_submit_btn" for b in at.button)
+
+    # Freeze requires explicit checkbox confirmation and nonblank reviewer note.
+    at.button(key="freeze_submit_btn").click().run()
+    assert not at.exception
+    assert any("xác nhận" in el.value.lower() for el in at.error)
+    assert "Audit train question 0?" not in _collect_apptest_visible_and_state(at)[0]
+
+    at.checkbox(key="freeze_confirm_check").set_value(True).run()
+    at.button(key="freeze_submit_btn").click().run()
+    assert not at.exception
+    assert any("nonblank" in el.value.lower() for el in at.error)
+    assert "Audit train question 0?" not in _collect_apptest_visible_and_state(at)[0]
+
+    # Valid explicit freeze unlocks Human Audit with 0/1 pilots and opens blind Pass A (reference still hidden).
+    at.text_area(key="freeze_reviewer_note").input("Freeze v0.2 directly for Human Audit.").run()
+    at.button(key="freeze_submit_btn").click().run()
+    assert not at.exception
+
+    visible_unlocked, state_unlocked = _collect_apptest_visible_and_state(at)
+    assert "Audit train question 0?" in visible_unlocked
+    assert f"SENTINEL_REF_SECRET_{ws['audit_ids'][0]}" not in visible_unlocked
+    assert f"SENTINEL_REF_SECRET_{ws['audit_ids'][0]}" not in state_unlocked
+
+    manifest = load_frozen_manifests(ws["manifest_dir"], expected_total=ws["total"], verify_with_sampler=False)
+    protocol = load_protocol_snapshot()
+    unlocked, reasons, freeze = AnnotationStore(ws["db_path"], manifest, protocol).get_audit_gate_status()
+    assert unlocked and reasons == [] and freeze is not None
+    assert (freeze.pilot_round_1_completed, freeze.pilot_round_2_completed) == (0, 0)
 
 
 def test_apptest_second_tab_pass_a_commit_preserves_draft_and_hides_reference(
@@ -920,6 +1140,9 @@ def test_apptest_second_tab_pass_a_commit_preserves_draft_and_hides_reference(
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=15)
     at.run()
+    assert not at.exception
+    batch_box = [w for w in at.selectbox if w.key and w.key.startswith("batch_selector__")][0]
+    batch_box.set_value("pilot_round_1").run()
     assert not at.exception
 
     # Local tab edits Pass A draft.
@@ -2745,7 +2968,7 @@ def test_apptest_vietnamese_guide_and_frozen_pilot_progress(tmp_path, monkeypatc
     assert not ws["db_path"].exists()
     assert at.title[0].value == "Hướng dẫn"
     guide = "\n".join(el.value for el in at.markdown)
-    for text in ("10 Train", "60 Train", "192 Train + 48 Dev", "1.000 Dev", "dish_beverage"):
+    for text in ("10 Train", "60 Train", "192 Train + 48 Dev", "1.000 Dev", "dish_beverage", "tùy chọn", "không bắt buộc"):
         assert text in guide
     at.selectbox(key="guide_label_lookup_A").set_value("Nhóm con / food_beverage").run()
     assert any("`utensils_serving` | Dụng cụ và cách phục vụ" in el.value for el in at.markdown)
@@ -2756,27 +2979,32 @@ def test_apptest_vietnamese_guide_and_frozen_pilot_progress(tmp_path, monkeypatc
     at.radio(key="workspace_view").set_value("Annotation").run()
     assert not at.exception and not at.error
     assert at.title[0].value == "Gán nhãn MMCultureQA"
-    assert {m.label: m.value for m in at.metric}["Tổng cặp A+B"] == "0/60"
-    assert at.session_state["active_batch"] == "pilot_round_1"
-    assert at.session_state["active_sample_id"] == ws["p1_ids"][0]
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Human Audit"] == "0/2"
+    assert metrics["Pilot Train (tùy chọn)"] == "0/60"
+    assert metrics["Freeze protocol"] == "Chưa freeze"
+    assert at.session_state["active_batch"] == "audit"
+    assert at.session_state["active_sample_id"] == ws["audit_ids"][0]
     batch = next(w for w in at.selectbox if w.key.startswith("batch_selector__"))
     assert batch.options == [
-        "Pilot vòng 1 · Train (0/30)",
-        "Pilot vòng 2 · Train (0/30)",
         "Human Audit · Train + Dev (0/2) [ĐANG KHÓA]",
+        "Pilot vòng 1 · Train (tùy chọn) (0/30)",
+        "Pilot vòng 2 · Train (tùy chọn) (0/30)",
     ]
+    assert any(h.value == "Điều kiện mở Human Audit" for h in at.subheader)
+    assert any(b.key == "freeze_submit_btn" for b in at.button)
+
+    # Optional Pilot Round 1 remains selectable and blind.
+    batch.set_value("pilot_round_1").run()
+    assert not at.exception and not at.error
+    assert at.session_state["active_batch"] == "pilot_round_1"
+    assert at.session_state["active_sample_id"] == ws["p1_ids"][0]
     domain = next(w for w in at.selectbox if w.key.startswith("a_domain__"))
     assert "Kiến trúc (architecture)" in domain.options
     domain.set_value("architecture").run()
     assert at.session_state["pass_a_draft"]["domain"] == "architecture"
     visible, state = _collect_apptest_visible_and_state(at)
     assert "SENTINEL_REF_SECRET_" not in visible + state
-
-    batch = next(w for w in at.selectbox if w.key.startswith("batch_selector__"))
-    batch.set_value("audit").run()
-    assert not at.exception and not at.error
-    assert any(h.value == "Điều kiện mở Human Audit" for h in at.subheader)
-    assert not any(b.key == "freeze_submit_btn" for b in at.button)
 
 
 def test_apptest_question_translation_only_for_matching_train_pilot_text(tmp_path, monkeypatch):

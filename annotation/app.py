@@ -19,7 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
 from PIL import Image, ImageOps
 import streamlit as st
 
-from annotation.guide import render_label_lookup, render_question
+from annotation.guide import render_country_lookup, render_guide_overview, render_label_lookup, render_question
 from annotation.store import (
     ActiveTimeTracker,
     AnnotationStore,
@@ -72,10 +72,11 @@ _PASS_B_STATE_KEYS: tuple[str, ...] = (
     "export_bundle",
 )
 _PASS_B_KEY_PREFIXES: tuple[str, ...] = ("b_", "pass_b_", "ref_")
+_UI_BATCH_ORDER: tuple[str, ...] = ("audit", "pilot_round_1", "pilot_round_2")
 _BATCH_DISPLAY_LABELS = {
-    "pilot_round_1": "Pilot vòng 1 · Train",
-    "pilot_round_2": "Pilot vòng 2 · Train",
     "audit": "Human Audit · Train + Dev",
+    "pilot_round_1": "Pilot vòng 1 · Train (tùy chọn)",
+    "pilot_round_2": "Pilot vòng 2 · Train (tùy chọn)",
 }
 _WORKSPACE_LABELS = {
     "Annotation": "Gán nhãn thủ công",
@@ -318,14 +319,7 @@ def _ensure_session_defaults(runtime: AppRuntime, state: MutableMapping[str, Any
     if "write_error" not in state:
         state["write_error"] = None
     if "active_batch" not in state or state["active_batch"] not in BATCH_ORDER:
-        p1 = runtime.store.get_batch_progress("pilot_round_1")
-        p2 = runtime.store.get_batch_progress("pilot_round_2")
-        if p1.completed_pairs < p1.total:
-            state["active_batch"] = "pilot_round_1"
-        elif p2.completed_pairs < p2.total:
-            state["active_batch"] = "pilot_round_2"
-        else:
-            state["active_batch"] = "pilot_round_1"
+        state["active_batch"] = "audit"
 
     batch = state["active_batch"]
     batch_items = runtime.manifest.by_batch[batch]
@@ -616,11 +610,55 @@ def _render_write_error_banner(
                 st.rerun()
 
 
+def _country_review_controls(
+    draft: Mapping[str, Any], country: Mapping[str, Any], key: str
+) -> tuple[dict[str, Any] | None, bool, bool]:
+    """Collect optional draft-only clues and explicit defer/resolve actions."""
+    review = draft.get("country_review") or {}
+    pending = review.get("pending", False)
+    if pending:
+        st.info("Đang chờ xác minh quốc gia. Chọn nguồn ở trên và xác nhận khi đã xử lý xong.")
+    elif not st.checkbox(
+        "Có manh mối nhưng chưa nhận diện được",
+        value=bool(review),
+        key=f"review_open__{key}",
+    ):
+        return None, False, False
+
+    if not pending:
+        st.caption("Đánh dấu để quay lại sau. Bỏ chọn nếu bạn đã xác định được cách gán.")
+    clues = st.multiselect(
+        "Loại manh mối",
+        ["Quốc kỳ", "Chữ viết", "Địa danh", "Công trình", "Thương hiệu", "Khác"],
+        default=review.get("clues", []),
+        key=f"review_clues__{key}",
+    )
+    note = st.text_area(
+        "Điều bạn quan sát được",
+        value=review.get("note", ""),
+        placeholder="Ví dụ: Cờ có hai màu đỏ và trắng, đường phân cách hình răng cưa.",
+        key=f"review_note__{key}",
+    )
+    defer = st.button(
+        "Đánh dấu cần xác minh và chuyển câu tiếp theo" if not pending else "Giữ trong danh sách và chuyển câu",
+        key=f"review_defer__{key}",
+    )
+    if defer and not (clues and note.strip()):
+        st.error("Chọn ít nhất một loại manh mối và ghi điều bạn quan sát được.")
+        defer = False
+    if pending and st.button("Đã xử lý xác minh", key=f"review_resolve__{key}"):
+        if country["source"] == "none" or all(str(value or "").strip() for value in country.values()):
+            return None, False, True
+        st.error("Chọn nguồn và điền đủ thông tin quốc gia. Chọn none nếu không đủ căn cứ.")
+    return {"clues": clues, "note": note, "pending": pending or defer}, defer, False
+
+
 def _render_pass_a_workspace(
     runtime: AppRuntime,
     state: MutableMapping[str, Any],
     item: QueueItem,
     nav_callback: Callable[[str | None, Mapping[str, Any]], None],
+    pending_nav_target: dict[str, Any],
 ) -> None:
     """Render blind Pass A workspace (image, literal question, form, Pass A-only codebook)."""
     scrub_pass_b_session_state(state)
@@ -752,6 +790,8 @@ def _render_pass_a_workspace(
         )
 
         st.markdown("#### Quy thuộc quốc gia")
+        if st.button("Tra cứu quốc gia", key=f"lookup_country__{sample_id}"):
+            render_country_lookup()
         raw_country = draft.get("country") or {}
         csrc_opts = [None, *list(country_sources.keys())]
         cur_csrc = raw_country.get("source") if raw_country.get("source") in country_sources else None
@@ -785,6 +825,14 @@ def _render_pass_a_workspace(
             country_basis = None
             if country_source == "none":
                 st.caption("Thiếu căn cứ quy thuộc quốc gia. Các trường name, attributed_to và basis được lưu là null.")
+
+        country = {
+            "name": country_name,
+            "attributed_to": country_attr,
+            "source": country_source,
+            "basis": country_basis,
+        }
+        review, defer, resolved = _country_review_controls(draft, country, f"{sample_id}__{gen}")
 
         st.markdown("#### Thuộc tính ảnh")
         raw_img = draft.get("image_attributes") or {}
@@ -845,12 +893,7 @@ def _render_pass_a_workspace(
             "skills": list(selected_skills),
             "evidence": list(selected_evidence),
             "evidence_notes": evidence_notes,
-            "country": {
-                "name": country_name,
-                "attributed_to": country_attr,
-                "source": country_source,
-                "basis": country_basis,
-            },
+            "country": country,
             "image_attributes": {
                 "type": image_type,
                 "subject_count_mode": sc_mode,
@@ -858,6 +901,8 @@ def _render_pass_a_workspace(
                 "flags": list(selected_flags),
             },
         }
+        if review is not None:
+            updated_draft["country_review"] = review
         state["pass_a_draft"] = updated_draft
 
         # Auto-save editable draft on committed widget changes when no unresolved write error exists.
@@ -868,7 +913,15 @@ def _render_pass_a_workspace(
                 sample_id=sample_id,
                 pass_name="A",
                 draft=updated_draft,
+                force_save=defer,
             )
+            if state.get("write_error") is None:
+                if resolved:
+                    st.rerun()
+                if defer:
+                    pending_nav_target["sample_id"] = runtime.store.find_resume_sample_id(
+                        item.batch, after=sample_id
+                    )
 
         _render_write_error_banner(
             runtime,
@@ -895,7 +948,12 @@ def _render_pass_a_workspace(
                 ):
                     st.success("Đã lưu nháp Pass A.")
         with b2:
-            if st.button("Khóa Pass A và mở đáp án (Pass B)", type="primary", key=f"a_lock_btn__{sample_id}__{gen}"):
+            if st.button(
+                "Khóa Pass A và mở đáp án (Pass B)",
+                type="primary",
+                disabled=review is not None,
+                key=f"a_lock_btn__{sample_id}__{gen}",
+            ):
                 # Save draft first before stage transition.
                 if _attempt_save_draft(
                     runtime,
@@ -1335,43 +1393,40 @@ def _render_audit_gate_panel(runtime: AppRuntime) -> None:
     st.subheader("Điều kiện mở Human Audit")
     st.caption(
         f"Human Audit có {audit_prog.total} mẫu đã chốt. "
-        "Chỉ bắt đầu audit sau khi hoàn tất cả hai vòng pilot "
-        "và reviewer đã lưu xác nhận freeze protocol."
+        "Reviewer cần lưu xác nhận freeze protocol trước khi mở hàng đợi Human Audit. "
+        "Hai vòng pilot Train là tùy chọn; số cặp pilot hoàn tất thực tế sẽ được ghi nhận khi freeze."
     )
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Pilot vòng 1", f"{p1.completed_pairs}/{p1.total}")
-    c2.metric("Pilot vòng 2", f"{p2.completed_pairs}/{p2.total}")
-    c3.metric("Freeze protocol", "Đã freeze" if freeze is not None else "Đang chờ")
+    c1.metric("Pilot vòng 1 (tùy chọn)", f"{p1.completed_pairs}/{p1.total}")
+    c2.metric("Pilot vòng 2 (tùy chọn)", f"{p2.completed_pairs}/{p2.total}")
+    c3.metric("Trạng thái freeze", "Đã freeze" if freeze is not None else "Chưa freeze")
 
     for reason in reasons:
-        if reason.startswith("Pilot Round 1 incomplete"):
-            reason = f"Pilot vòng 1 còn mẫu chưa xong ({p1.completed_pairs}/{p1.total} cặp hoàn tất)."
-        elif reason.startswith("Pilot Round 2 incomplete"):
-            reason = f"Pilot vòng 2 còn mẫu chưa xong ({p2.completed_pairs}/{p2.total} cặp hoàn tất)."
-        else:
-            reason = {
-                "Explicit reviewer protocol freeze has not been persisted.": "Reviewer chưa lưu xác nhận freeze protocol.",
-                "Frozen protocol fingerprint does not match active protocol snapshot.": "Dấu vân tay protocol đã freeze khác phiên bản đang dùng.",
-                "On-disk protocol files differ from the frozen protocol snapshot.": "Tệp protocol trên đĩa khác phiên bản đã freeze.",
-            }.get(reason, reason)
+        reason = {
+            "Explicit reviewer protocol freeze has not been persisted.": "Reviewer chưa lưu xác nhận freeze protocol.",
+            "Frozen manifest fingerprint does not match active manifest.": "Dấu vân tay manifest đã freeze khác manifest đang dùng.",
+            "Frozen protocol fingerprint does not match active protocol snapshot.": "Dấu vân tay protocol đã freeze khác phiên bản đang dùng.",
+            "On-disk protocol files differ from the frozen protocol snapshot.": "Tệp protocol trên đĩa khác phiên bản đã freeze.",
+        }.get(reason, reason)
         st.warning(reason)
 
-    pilots_done = p1.completed_pairs == p1.total and p2.completed_pairs == p2.total
-    if not unlocked and pilots_done and freeze is None and not runtime.store.disk_protocol_differs:
+    if not unlocked and freeze is None and not runtime.store.disk_protocol_differs:
         st.markdown("### Reviewer xác nhận freeze protocol")
         st.caption(
-            f"Binding freeze to taxonomy v{runtime.protocol.taxonomy_version} ({runtime.protocol.taxonomy_status}), "
+            f"Gắn freeze với taxonomy v{runtime.protocol.taxonomy_version} ({runtime.protocol.taxonomy_status}), "
             f"protocol `{runtime.protocol.protocol_fingerprint[:12]}`, "
-            f"manifest `{runtime.manifest.manifest_fingerprint[:12]}`."
+            f"manifest `{runtime.manifest.manifest_fingerprint[:12]}`. "
+            f"Số cặp pilot ghi nhận: vòng 1 = {p1.completed_pairs}/{p1.total}, "
+            f"vòng 2 = {p2.completed_pairs}/{p2.total}."
         )
         reviewer_note = st.text_area(
             "Ghi chú freeze của reviewer (bắt buộc)",
-            placeholder="Ghi xác nhận hoàn tất hiệu chỉnh pilot và freeze codebook.",
+            placeholder="Ghi rõ lý do freeze protocol và phạm vi hiệu chỉnh (nếu có) trước khi mở Human Audit.",
             key="freeze_reviewer_note",
         )
         confirmed = st.checkbox(
-            "Tôi xác nhận đã hoàn tất cả hai vòng pilot và freeze phiên bản protocol này.",
+            "Tôi xác nhận freeze phiên bản protocol này để mở Human Audit (ghi nhận đúng số cặp pilot hiện tại).",
             key="freeze_confirm_check",
         )
         if st.button("Lưu freeze protocol và mở Human Audit", type="primary", key="freeze_submit_btn"):
@@ -1400,7 +1455,7 @@ def _render_export_panel(runtime: AppRuntime, state: MutableMapping[str, Any], *
 
         batch_choice = st.selectbox(
             "Lọc theo đợt",
-            options=[None, *BATCH_ORDER],
+            options=[None, *_UI_BATCH_ORDER],
             format_func=lambda b: "Tất cả các đợt" if b is None else _BATCH_DISPLAY_LABELS[b],
             key="export_batch_filter",
         )
@@ -1478,14 +1533,20 @@ def render_app(runtime: AppRuntime) -> None:
     # Batch selector & progress strip
     p_all = {b: runtime.store.get_batch_progress(b) for b in BATCH_ORDER}
     audit_unlocked, _audit_reasons, freeze = runtime.store.get_audit_gate_status()
+    audit_prog = p_all["audit"]
     p1, p2 = (p_all[batch] for batch in ("pilot_round_1", "pilot_round_2"))
-    st.subheader("Tiến độ pilot Train")
-    overall, round1, round2 = st.columns(3)
-    overall.metric("Tổng cặp A+B", f"{p1.completed_pairs + p2.completed_pairs}/{p1.total + p2.total}")
-    round1.metric("Pilot vòng 1", f"{p1.completed_pairs}/{p1.total}")
-    round2.metric("Pilot vòng 2", f"{p2.completed_pairs}/{p2.total}")
-    st.caption("Bắt đầu ở Pilot vòng 1. Sau khi hiệu chỉnh vòng 1, chuyển sang Pilot vòng 2. "
-               "Human Audit cần hoàn tất cả hai vòng và reviewer freeze protocol.")
+    st.subheader("Tiến độ gán nhãn")
+    audit_col, pilot_col, freeze_col = st.columns(3)
+    audit_col.metric("Human Audit", f"{audit_prog.completed_pairs}/{audit_prog.total}")
+    pilot_col.metric(
+        "Pilot Train (tùy chọn)",
+        f"{p1.completed_pairs + p2.completed_pairs}/{p1.total + p2.total}",
+    )
+    freeze_col.metric("Freeze protocol", "Đã freeze" if freeze is not None else "Chưa freeze")
+    st.caption(
+        "Mặc định mở Human Audit. Reviewer cần lưu xác nhận freeze protocol trước khi gán nhãn Human Audit. "
+        "Hai vòng pilot Train là tùy chọn và không bắt buộc hoàn tất trước khi freeze."
+    )
 
     def _batch_label(b: str) -> str:
         prog = p_all[b]
@@ -1496,8 +1557,8 @@ def render_app(runtime: AppRuntime) -> None:
 
     selected_batch = st.selectbox(
         "Đợt gán nhãn",
-        options=list(BATCH_ORDER),
-        index=list(BATCH_ORDER).index(state["active_batch"]),
+        options=list(_UI_BATCH_ORDER),
+        index=list(_UI_BATCH_ORDER).index(state["active_batch"]),
         format_func=_batch_label,
         key=f"batch_selector__{state['active_batch']}__{state['batch_nav_gen']}",
     )
@@ -1574,6 +1635,23 @@ def render_app(runtime: AppRuntime) -> None:
     elif jump_sid != cur_sid:
         pending_nav_target["sample_id"] = jump_sid
 
+    reviews = runtime.store.pending_country_reviews(active_batch)
+    if reviews:
+        if all(sid in reviews or statuses[sid]["B"] == "completed" for sid in sample_ids):
+            st.info("Các mẫu còn lại đều đang chờ xác minh quốc gia.")
+        with st.expander(f"Cần xác minh quốc gia ({len(reviews)})"):
+            for number, sid in enumerate(sample_ids, start=1):
+                if sid not in reviews:
+                    continue
+                review = reviews[sid]
+                if st.button(
+                    f"Mở mẫu #{number} · {', '.join(review['clues'])}",
+                    key=f"review_jump__{sid}",
+                    disabled=sid == cur_sid,
+                ):
+                    pending_nav_target["sample_id"] = sid
+                st.text(review["note"])
+
     # Load DB state if entering a new sample; do NOT auto-discard local Pass A draft or reveal Pass B
     # if another tab committed Pass A while this tab was still editing Pass A.
     rec_a_check = runtime.store.get_record(cur_sid, "A")
@@ -1634,7 +1712,7 @@ def render_app(runtime: AppRuntime) -> None:
         st.rerun()
 
     if active_pass == "A":
-        _render_pass_a_workspace(runtime, state, item, _handle_navigation)
+        _render_pass_a_workspace(runtime, state, item, _handle_navigation, pending_nav_target)
         if state.get("write_error") is None:
             _mount_active_time_heartbeat(runtime, cur_sid, "A")
     else:
@@ -1662,7 +1740,7 @@ def _render_protocol_mismatch_recovery(config: AppConfig, exc: ProtocolMismatchE
             st.session_state["_force_archived_protocol"] = True
             st.rerun()
     with c2:
-        if st.button("Adopt updated on-disk protocol (unfrozen pilot only)", key="adopt_disk_protocol_btn"):
+        if st.button("Adopt updated on-disk protocol (unfrozen workspace only)", key="adopt_disk_protocol_btn"):
             try:
                 manifest = _load_manifest_for_config(config)
                 disk_protocol = load_protocol_snapshot(config.taxonomy_dir, config.prompts_dir)
@@ -1683,24 +1761,7 @@ def _render_protocol_mismatch_recovery(config: AppConfig, exc: ProtocolMismatchE
 
 def _render_guide() -> None:
     st.title("Hướng dẫn")
-    st.markdown(
-        """### Chọn đúng nhóm mẫu
-
-| Nhóm | Dùng để làm gì |
-| --- | --- |
-| **10 Train · API Cost Pilot** | Hai model dùng cùng 10 ID lấy theo seed từ hai vòng pilot Train. Đo chi phí và số cặp A+B hợp lệ, tối đa 40 request. Ví dụ 9/10 là tỷ lệ cặp hợp lệ, chưa nói lên độ đúng của nhãn. |
-| **60 Train · Gán nhãn thủ công** | Hai hàng đợi cố định, mỗi vòng 30 mẫu. Dùng để hiệu chỉnh codebook và ghi ca khó trước Human Audit. |
-| **240 · Human Audit** | 192 Train + 48 Dev. Gán nhãn độc lập, dùng để so hai model với nhãn người sau khi freeze protocol. |
-| **1.000 Dev · Bulk** | Chạy A+B bằng một model đạt tiêu chí sau audit. Mốc xem lại sau 50 mẫu là đề xuất. |
-
-### Bắt đầu gán nhãn
-
-1. Ở thanh bên chọn **Gán nhãn thủ công** → **Pilot vòng 1 · Train**. Dùng **Tiếp tục mẫu chưa xong** để nối lại tiến độ SQLite. Gán nhãn thủ công đọc dữ liệu local và không gọi DeepInfra.
-2. **Pass A (blind)** chỉ xem ảnh và câu hỏi. Chọn domain theo điều câu hỏi nhắm tới. Ví dụ hỏi tên món đã chế biến thì chọn `food_beverage` → `dish_beverage` và intent `identification`. Ghi evidence cụ thể. Nếu thiếu căn cứ quy thuộc quốc gia, chọn `none`.
-3. Bấm **Khóa Pass A và mở đáp án (Pass B)**. Sau khi schema hợp lệ, A được khóa và đáp án mới hiện. Trong B, tách claim cần để trả lời khỏi chi tiết bổ sung. Ghi mức evidence hỗ trợ và khả năng trả lời rồi bấm **Hoàn tất Pass B**.
-4. Ghi ca khó trong **Góp ý hiệu chỉnh và lịch sử mẫu**. Hoàn thành hai vòng pilot trước khi reviewer freeze protocol để mở Human Audit. Khi so model, xem schema-valid rate, domain accuracy, subcategory macro-F1 và country-label precision/coverage cùng mẫu số.
-"""
-    )
+    render_guide_overview()
     st.header("Tra cứu nhãn v0.2")
     render_label_lookup("A", _VI_TAXONOMY_LABELS, context="guide")
     render_label_lookup("B", _VI_TAXONOMY_LABELS, context="guide")

@@ -1,0 +1,177 @@
+[
+  {
+    "code": "dz",
+    "name": "Algeria",
+    "vi": "Algérie (Algeria)",
+    "capital": "Algiers",
+    "symbols": "Hai nửa xanh lá và trắng, trăng lưỡi liềm và ngôi sao đỏ"
+  },
+  {
+    "code": "bh",
+    "name": "Bahrain",
+    "vi": "Bahrain",
+    "capital": "Manama",
+    "symbols": "Trắng và đỏ tươi, đường răng cưa có 5 đỉnh trắng"
+  },
+  {
+    "code": "km",
+    "name": "Comoros",
+    "vi": "Comoros",
+    "capital": "Moroni",
+    "symbols": "Vàng, trắng, đỏ, xanh lam, tam giác xanh lá có trăng lưỡi liềm và bốn ngôi sao trắng"
+  },
+  {
+    "code": "dj",
+    "name": "Djibouti",
+    "vi": "Djibouti",
+    "capital": "Djibouti",
+    "symbols": "Xanh lam và xanh lá, tam giác trắng có ngôi sao đỏ"
+  },
+  {
+    "code": "eg",
+    "name": "Egypt",
+    "vi": "Ai Cập",
+    "capital": "Cairo",
+    "symbols": "Đỏ, trắng, đen, đại bàng vàng ở giữa"
+  },
+  {
+    "code": "ir",
+    "name": "Iran",
+    "vi": "Iran",
+    "capital": "Tehran",
+    "symbols": "Xanh lá, trắng, đỏ, biểu tượng đỏ ở giữa và chữ cách điệu dọc viền"
+  },
+  {
+    "code": "iq",
+    "name": "Iraq",
+    "vi": "Iraq",
+    "capital": "Baghdad",
+    "symbols": "Đỏ, trắng, đen, chữ Ả Rập xanh lá"
+  },
+  {
+    "code": "il",
+    "name": "Israel",
+    "vi": "Israel",
+    "capital": "Jerusalem",
+    "symbols": "Nền trắng, hai sọc xanh lam và ngôi sao David sáu cánh"
+  },
+  {
+    "code": "jo",
+    "name": "Jordan",
+    "vi": "Jordan",
+    "capital": "Amman",
+    "symbols": "Đen, trắng, xanh lá, tam giác đỏ có ngôi sao trắng bảy cánh"
+  },
+  {
+    "code": "kw",
+    "name": "Kuwait",
+    "vi": "Kuwait",
+    "capital": "Kuwait City",
+    "symbols": "Xanh lá, trắng, đỏ, hình thang đen bên trái"
+  },
+  {
+    "code": "lb",
+    "name": "Lebanon",
+    "vi": "Liban",
+    "capital": "Beirut",
+    "symbols": "Hai dải đỏ, nền trắng với cây tuyết tùng xanh lá"
+  },
+  {
+    "code": "ly",
+    "name": "Libya",
+    "vi": "Libya",
+    "capital": "Tripoli",
+    "symbols": "Đỏ, đen, xanh lá, trăng lưỡi liềm và ngôi sao trắng"
+  },
+  {
+    "code": "mr",
+    "name": "Mauritania",
+    "vi": "Mauritania",
+    "capital": "Nouakchott",
+    "symbols": "Xanh lá, hai dải đỏ, trăng lưỡi liềm và ngôi sao vàng"
+  },
+  {
+    "code": "ma",
+    "name": "Morocco",
+    "vi": "Ma Rốc (Maroc)",
+    "capital": "Rabat",
+    "symbols": "Nền đỏ, ngôi sao xanh lá năm cánh đan nét"
+  },
+  {
+    "code": "om",
+    "name": "Oman",
+    "vi": "Oman",
+    "capital": "Muscat",
+    "symbols": "Dải đỏ dọc, trắng, đỏ, xanh lá, dao găm và hai thanh kiếm"
+  },
+  {
+    "code": "ps",
+    "name": "Palestine",
+    "vi": "Palestine",
+    "capital": "Ramallah",
+    "symbols": "Đen, trắng, xanh lá, tam giác đỏ bên trái"
+  },
+  {
+    "code": "qa",
+    "name": "Qatar",
+    "vi": "Qatar",
+    "capital": "Doha",
+    "symbols": "Trắng và đỏ sẫm nâu hạt dẻ, đường răng cưa có 9 đỉnh trắng"
+  },
+  {
+    "code": "sa",
+    "name": "Saudi Arabia",
+    "vi": "Ả Rập Xê Út",
+    "capital": "Riyadh",
+    "symbols": "Nền xanh lá, chữ Ả Rập và thanh kiếm trắng"
+  },
+  {
+    "code": "so",
+    "name": "Somalia",
+    "vi": "Somalia",
+    "capital": "Mogadishu",
+    "symbols": "Nền xanh lam nhạt, ngôi sao trắng năm cánh"
+  },
+  {
+    "code": "sd",
+    "name": "Sudan",
+    "vi": "Sudan",
+    "capital": "Khartoum",
+    "symbols": "Đỏ, trắng, đen, tam giác xanh lá bên trái"
+  },
+  {
+    "code": "sy",
+    "name": "Syria",
+    "vi": "Syria",
+    "capital": "Damascus",
+    "symbols": "Xanh lá, trắng, đen, ba ngôi sao đỏ"
+  },
+  {
+    "code": "tn",
+    "name": "Tunisia",
+    "vi": "Tunisia",
+    "capital": "Tunis",
+    "symbols": "Nền đỏ, đĩa trắng có trăng lưỡi liềm và ngôi sao đỏ"
+  },
+  {
+    "code": "tr",
+    "name": "Turkey",
+    "vi": "Thổ Nhĩ Kỳ (Türkiye)",
+    "capital": "Ankara",
+    "symbols": "Nền đỏ, trăng lưỡi liềm và ngôi sao trắng"
+  },
+  {
+    "code": "ae",
+    "name": "United Arab Emirates",
+    "vi": "Các Tiểu vương quốc Ả Rập Thống nhất (UAE)",
+    "capital": "Abu Dhabi",
+    "symbols": "Dải đỏ dọc, ba sọc ngang xanh lá, trắng, đen"
+  },
+  {
+    "code": "ye",
+    "name": "Yemen",
+    "vi": "Yemen",
+    "capital": "Sana'a",
+    "symbols": "Ba sọc ngang đỏ, trắng, đen trơn"
+  }
+]

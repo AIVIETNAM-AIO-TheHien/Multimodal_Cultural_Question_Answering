@@ -1612,6 +1612,7 @@ def hydrate_pass_a_draft(record: Mapping[str, Any], *, sample_id: str, taxonomy_
     """Hydrate a stored Pass A record/draft into UI draft form state."""
     draft = default_pass_a_draft(sample_id, taxonomy_version)
     for key in (
+        "country_review",
         "domain",
         "subcategory",
         "intent_primary",
@@ -2141,13 +2142,6 @@ class AnnotationStore:
 
     def _audit_gate_status_tx(self, conn: sqlite3.Connection) -> tuple[bool, list[str], ProtocolFreeze | None]:
         reasons: list[str] = []
-        p1 = self._batch_progress_tx(conn, "pilot_round_1")
-        p2 = self._batch_progress_tx(conn, "pilot_round_2")
-        if p1.completed_pairs < p1.total:
-            reasons.append(f"Pilot Round 1 incomplete ({p1.completed_pairs}/{p1.total} completed pairs).")
-        if p2.completed_pairs < p2.total:
-            reasons.append(f"Pilot Round 2 incomplete ({p2.completed_pairs}/{p2.total} completed pairs).")
-
         freeze_row = conn.execute(
             "SELECT * FROM protocol_freezes ORDER BY freeze_id DESC LIMIT 1"
         ).fetchone()
@@ -2166,6 +2160,8 @@ class AnnotationStore:
                 reviewer_note=freeze_row["reviewer_note"],
                 frozen_at=freeze_row["frozen_at"],
             )
+            if freeze.manifest_fingerprint != self.manifest.manifest_fingerprint:
+                reasons.append("Frozen manifest fingerprint does not match active manifest.")
             if freeze.protocol_fingerprint != self.protocol.protocol_fingerprint:
                 reasons.append("Frozen protocol fingerprint does not match active protocol snapshot.")
             if self.disk_protocol_differs:
@@ -2188,7 +2184,7 @@ class AnnotationStore:
             conn.close()
 
     def freeze_protocol(self, reviewer_note: str) -> ProtocolFreeze:
-        """Persist explicit reviewer protocol freeze once Pilot Round 1 and Pilot Round 2 are 100% completed."""
+        """Persist explicit reviewer protocol freeze with actual completed pilot counts."""
         cleaned_note = str(reviewer_note or "").strip()
         if not cleaned_note:
             raise AuditGateError("A nonblank reviewer freeze note is required to freeze the protocol.")
@@ -2200,11 +2196,6 @@ class AnnotationStore:
             conn.execute("BEGIN IMMEDIATE")
             p1 = self._batch_progress_tx(conn, "pilot_round_1")
             p2 = self._batch_progress_tx(conn, "pilot_round_2")
-            if p1.completed_pairs < p1.total or p2.completed_pairs < p2.total:
-                raise AuditGateError(
-                    f"Both pilot rounds must be completed before freezing the protocol "
-                    f"(pilot_round_1: {p1.completed_pairs}/{p1.total}, pilot_round_2: {p2.completed_pairs}/{p2.total})."
-                )
             now = utc_now_iso()
             cur = conn.execute(
                 """
@@ -2327,15 +2318,37 @@ class AnnotationStore:
         finally:
             conn.close()
 
-    def find_resume_sample_id(self, batch: str) -> str:
-        """Return the first incomplete sample_id in queue order, or the first sample if all complete."""
+    def pending_country_reviews(self, batch: str) -> dict[str, dict[str, Any]]:
+        """Read only Pass A drafts for this queue, without fetching any answers."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT pr.sample_id, pr.payload_json FROM pass_records pr
+                JOIN samples s ON s.sample_id = pr.sample_id
+                WHERE s.batch = ? AND pr.pass = 'A' AND pr.status = 'draft'
+                """,
+                (batch,),
+            )
+            pending = {}
+            for row in rows:
+                review = json.loads(row["payload_json"]).get("country_review")
+                if review and review.get("pending"):
+                    pending[row["sample_id"]] = review
+            return pending
+        finally:
+            conn.close()
+
+    def find_resume_sample_id(self, batch: str, *, after: str | None = None) -> str:
+        """Prioritize unfinished work, returning to deferred items when it runs out."""
         statuses = self.list_batch_statuses(batch)
-        items = self.manifest.by_batch[batch]
-        for item in items:
-            st = statuses.get(item.sample_id, {"A": None, "B": None})
-            if st["A"] != "completed" or st["B"] != "completed":
-                return item.sample_id
-        return items[0].sample_id
+        pending = self.pending_country_reviews(batch)
+        ids = [item.sample_id for item in self.manifest.by_batch[batch]]
+        if after is not None:
+            start = ids.index(after) + 1
+            ids = ids[start:] + ids[:start]
+        unfinished = [sid for sid in ids if statuses[sid]["B"] != "completed"]
+        return next((sid for sid in unfinished if sid not in pending), (unfinished or ids)[0])
 
     def _clamp_delta(self, elapsed_delta: float) -> float:
         val = float(elapsed_delta)
@@ -2398,6 +2411,11 @@ class AnnotationStore:
                 raise PassAImmutableError(
                     f"Pass A for sample {sample_id!r} is locked and immutable."
                 )
+
+            if norm_pass == "A" and target_status == "completed" and existing is not None:
+                review = json.loads(existing["payload_json"]).get("country_review")
+                if review and review.get("pending"):
+                    raise AnnotationStoreError("Hãy xử lý yêu cầu xác minh quốc gia trước khi khóa Pass A.")
 
             now = utc_now_iso()
             new_version = current_version + 1
@@ -2533,6 +2551,8 @@ class AnnotationStore:
         elapsed_delta: float = 0.0,
     ) -> PassRecord:
         """Validate, complete, and durably lock Pass A so it becomes immutable and unlocks Pass B."""
+        if (payload.get("country_review") or {}).get("pending"):
+            raise AnnotationStoreError("Hãy xử lý yêu cầu xác minh quốc gia trước khi khóa Pass A.")
         canonical = canonicalize_pass_a_payload(
             payload,
             sample_id=sample_id,
