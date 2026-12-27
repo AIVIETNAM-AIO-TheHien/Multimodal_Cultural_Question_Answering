@@ -84,7 +84,11 @@ In Streamlit, open **Hướng dẫn** for the cohort map and labeling steps. In
 **Gán nhãn thủ công**, the overview shows both pilot rounds and their combined
 progress from the configured SQLite database. Select **Pilot vòng 1 · Train**
 to start. **Tiếp tục mẫu chưa xong** resumes within the selected queue. The
-manual workflow runs locally. Use **Tra nhãn Pass A** or **Tra nhãn Pass B**
+manual workflow runs locally. In **Human Audit**, open **Hiển** for samples
+1–120 or **Phát** for samples 121–240, in frozen manifest order. Each tab shows
+its own queue and progress. Existing drafts reopen from the same SQLite
+database using their original sample IDs. Use **Tra nhãn Pass A** or
+**Tra nhãn Pass B**
 next to the current question and form, or open both lookup tables in
 **Hướng dẫn**. Each table shows the canonical code, Vietnamese name, when
 to use it, and an example. The 60 frozen Train pilot questions have a local

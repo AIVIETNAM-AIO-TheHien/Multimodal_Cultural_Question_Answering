@@ -2339,11 +2339,13 @@ class AnnotationStore:
         finally:
             conn.close()
 
-    def find_resume_sample_id(self, batch: str, *, after: str | None = None) -> str:
-        """Prioritize unfinished work, returning to deferred items when it runs out."""
+    def find_resume_sample_id(
+        self, batch: str, *, after: str | None = None, queue_slice: slice = slice(None)
+    ) -> str:
+        """Prioritize unfinished work within the given queue, then return to deferred items."""
         statuses = self.list_batch_statuses(batch)
         pending = self.pending_country_reviews(batch)
-        ids = [item.sample_id for item in self.manifest.by_batch[batch]]
+        ids = [item.sample_id for item in self.manifest.by_batch[batch][queue_slice]]
         if after is not None:
             start = ids.index(after) + 1
             ids = ids[start:] + ids[:start]

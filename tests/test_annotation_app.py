@@ -1122,6 +1122,62 @@ def test_apptest_audit_batch_visible_and_blocked_until_freeze(
     assert (freeze.pilot_round_1_completed, freeze.pilot_round_2_completed) == (0, 0)
 
 
+def test_apptest_audit_tabs_keep_global_numbers_and_saved_drafts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = _build_synthetic_workspace(tmp_path, audit_train_count=192, audit_dev_count=48)
+    _patch_synthetic_app_manifest_loader(monkeypatch)
+    for key in ("manifest_dir", "data_dir", "db_path", "total"):
+        env_key = "EXPECTED_TOTAL" if key == "total" else key.upper()
+        monkeypatch.setenv(f"MMCQA_ANNOTATION_{env_key}", str(ws[key]))
+    manifest = load_frozen_manifests(ws["manifest_dir"], expected_total=ws["total"], verify_with_sampler=False)
+    store = AnnotationStore(ws["db_path"], manifest, load_protocol_snapshot())
+    store.freeze_protocol("Test Human Audit assignments")
+    first, last_hien, first_phat, last = (ws["audit_ids"][i] for i in (0, 119, 120, 239))
+    old_draft = _valid_a(first, evidence_notes="Hiển's existing draft")
+    store.save_draft(first, "A", old_draft, expected_version=0)
+    review = {"pending": True, "clues": ["Quốc kỳ"], "note": "Cờ cạnh biển hiệu"}
+    store.save_draft(last, "A", _valid_a(last, country_review=review), expected_version=0)
+
+    at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+
+    def queue():
+        return next(w for w in at.selectbox if w.key.startswith("nav_jump__"))
+
+    assert not at.exception
+    if "on_change" in app_mod.signature(app_mod.st.tabs).parameters:
+        assert [tab.label for tab in at.tabs] == ["Hiển", "Phát"]
+    assert len(queue().options) == 120
+    assert queue().options[0].startswith("#1/240 · ")
+    assert queue().options[-1].startswith("#120/240 · ")
+    assert not any(b.key == f"review_jump__{last}" for b in at.button)
+    assert at.session_state["pass_a_draft"]["evidence_notes"] == old_draft["evidence_notes"]
+    queue().set_value(last_hien).run()
+    assert at.button(key="nav_next_btn").disabled
+
+    at.session_state["audit_assignee_picker"] = "Phát"
+    at.run()
+    assert not at.exception
+    assert at.session_state["active_sample_id"] == first_phat
+    assert at.button(key="nav_prev_btn").disabled
+    assert len(queue().options) == 120
+    assert queue().options[0].startswith("#121/240 · ")
+    assert queue().options[-1].startswith("#240/240 · ")
+    assert at.button(key=f"review_jump__{last}").label.startswith("Mở mẫu #240")
+    assert {m.label: m.value for m in at.metric}["Cặp A+B hoàn tất"] == "0/120"
+    assert f"SENTINEL_REF_SECRET_{first_phat}" not in _collect_apptest_visible_and_state(at)[0]
+    queue().set_value(last).run()
+    at.button(key="nav_resume_btn").click().run()
+    assert at.session_state["active_sample_id"] == first_phat
+
+    at.session_state["audit_assignee_picker"] = "Hiển"
+    at.run()
+    assert not at.exception
+    assert at.session_state["active_sample_id"] == first
+    assert at.session_state["pass_a_draft"]["evidence_notes"] == old_draft["evidence_notes"]
+    assert store.get_record(first, "A").payload == old_draft
+
+
 def test_apptest_second_tab_pass_a_commit_preserves_draft_and_hides_reference(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

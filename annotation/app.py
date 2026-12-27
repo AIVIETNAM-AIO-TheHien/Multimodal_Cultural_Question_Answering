@@ -9,6 +9,7 @@ import os
 import sqlite3
 import sys
 from dataclasses import dataclass
+from inspect import signature
 from pathlib import Path
 from typing import Any, Callable, Mapping, MutableMapping, Sequence
 
@@ -41,6 +42,7 @@ from annotation.store import (
     ManifestMismatchError,
     PassAImmutableError,
     PassALockError,
+    ProtocolFreeze,
     ProtocolIntegrityError,
     ProtocolMismatchError,
     ProtocolSnapshot,
@@ -73,6 +75,7 @@ _PASS_B_STATE_KEYS: tuple[str, ...] = (
 )
 _PASS_B_KEY_PREFIXES: tuple[str, ...] = ("b_", "pass_b_", "ref_")
 _UI_BATCH_ORDER: tuple[str, ...] = ("audit", "pilot_round_1", "pilot_round_2")
+_AUDIT_QUEUES = {"Hiển": slice(0, 120), "Phát": slice(120, None)}
 _BATCH_DISPLAY_LABELS = {
     "audit": "Human Audit · Train + Dev",
     "pilot_round_1": "Pilot vòng 1 · Train (tùy chọn)",
@@ -309,6 +312,10 @@ def _sample_status_tag(status_pair: Mapping[str, str | None]) -> str:
     return "Chưa bắt đầu"
 
 
+def _queue_slice(batch: str, assignee: str) -> slice:
+    return _AUDIT_QUEUES[assignee] if batch == "audit" else slice(None)
+
+
 def _ensure_session_defaults(runtime: AppRuntime, state: MutableMapping[str, Any]) -> None:
     if "time_tracker" not in state:
         state["time_tracker"] = ActiveTimeTracker(max_delta_seconds=runtime.store.max_delta_seconds)
@@ -322,10 +329,22 @@ def _ensure_session_defaults(runtime: AppRuntime, state: MutableMapping[str, Any
         state["active_batch"] = "audit"
 
     batch = state["active_batch"]
-    batch_items = runtime.manifest.by_batch[batch]
+    audit_items = runtime.manifest.by_batch["audit"]
+    if "audit_assignee" not in state:
+        current_id = state.get("active_sample_id")
+        state["audit_assignee"] = next(
+            (name for name, span in _AUDIT_QUEUES.items()
+             if any(item.sample_id == current_id for item in audit_items[span])),
+            "Hiển",
+        )
+    if not audit_items[_AUDIT_QUEUES[state["audit_assignee"]]]:
+        state["audit_assignee"] = "Hiển"
+
+    queue_slice = _queue_slice(batch, state["audit_assignee"])
+    batch_items = runtime.manifest.by_batch[batch][queue_slice]
     valid_ids = {item.sample_id for item in batch_items}
-    if "active_sample_id" not in state or state["active_sample_id"] not in valid_ids:
-        state["active_sample_id"] = runtime.store.find_resume_sample_id(batch)
+    if state.get("active_sample_id") not in valid_ids:
+        state["active_sample_id"] = runtime.store.find_resume_sample_id(batch, queue_slice=queue_slice)
         state["loaded_sample_id"] = None
         state["loaded_pass"] = None
 
@@ -659,6 +678,7 @@ def _render_pass_a_workspace(
     item: QueueItem,
     nav_callback: Callable[[str | None, Mapping[str, Any]], None],
     pending_nav_target: dict[str, Any],
+    queue_slice: slice,
 ) -> None:
     """Render blind Pass A workspace (image, literal question, form, Pass A-only codebook)."""
     scrub_pass_b_session_state(state)
@@ -920,7 +940,7 @@ def _render_pass_a_workspace(
                     st.rerun()
                 if defer:
                     pending_nav_target["sample_id"] = runtime.store.find_resume_sample_id(
-                        item.batch, after=sample_id
+                        item.batch, after=sample_id, queue_slice=queue_slice
                     )
 
         _render_write_error_banner(
@@ -1564,45 +1584,81 @@ def render_app(runtime: AppRuntime) -> None:
     )
 
     active_batch = state["active_batch"]
-    batch_items = runtime.manifest.by_batch[active_batch]
-    statuses = runtime.store.list_batch_statuses(active_batch)
-    prog = p_all[active_batch]
-
-    # Batch progress summary
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Cặp A+B hoàn tất", f"{prog.completed_pairs}/{prog.total}")
-    m2.metric("Pass A đã khóa", str(prog.pass_a_locked))
-    m3.metric("Bản nháp Pass A", str(prog.pass_a_draft))
-    m4.metric("Bản nháp Pass B", str(prog.pass_b_draft))
-    st.progress(prog.completed_pairs / prog.total if prog.total else 0.0)
-
-    pending_nav_target: dict[str, Any] = {}
-
-    if selected_batch != active_batch:
-        pending_nav_target["switch_batch"] = selected_batch
-
-    # Audit batch gate: show gate panel and block sample access until unlocked.
+    assignee = state["audit_assignee"]
     if active_batch == "audit" and not audit_unlocked:
         scrub_pass_b_session_state(state)
+        _render_queue_progress(runtime.store.list_batch_statuses(active_batch))
         _render_audit_gate_panel(runtime)
-        if "switch_batch" in pending_nav_target:
-            state["active_batch"] = pending_nav_target["switch_batch"]
-            state["active_sample_id"] = runtime.store.find_resume_sample_id(state["active_batch"])
+        if selected_batch != active_batch:
+            state["active_batch"] = selected_batch
+            state["active_sample_id"] = runtime.store.find_resume_sample_id(selected_batch)
             state["loaded_sample_id"] = None
             state["loaded_pass"] = None
             st.rerun()
         _render_export_panel(runtime, state, allow_in_pass_a=True)
         return
 
-    # Queue / resume / jump controls
-    sample_ids = [it.sample_id for it in batch_items]
-    cur_sid = state["active_sample_id"]
-    if cur_sid not in sample_ids:
-        cur_sid = runtime.store.find_resume_sample_id(active_batch)
-        state["active_sample_id"] = cur_sid
-        state["loaded_sample_id"] = None
-        state["loaded_pass"] = None
+    audit_items = runtime.manifest.by_batch["audit"]
+    if active_batch == "audit" and audit_items[_AUDIT_QUEUES["Phát"]]:
+        names = tuple(_AUDIT_QUEUES)
+        picker_key = "audit_assignee_picker"
+        if state.pop("reset_audit_picker", False):
+            state[picker_key] = assignee
+            st.warning("Xử lý lỗi lưu ở dưới trước khi đổi tab.")
+        elif picker_key not in state:
+            state[picker_key] = assignee
 
+        # Earlier Streamlit versions provide static tabs without a selected value.
+        if "on_change" in signature(st.tabs).parameters:
+            panes = dict(zip(names, st.tabs(names, key=picker_key, on_change="rerun")))
+            with panes[assignee]:
+                _render_annotation_queue(runtime, state, selected_batch, state[picker_key], freeze)
+        else:
+            selected_assignee = st.radio("Người gán nhãn", names, index=None, horizontal=True, key=picker_key)
+            _render_annotation_queue(runtime, state, selected_batch, selected_assignee or assignee, freeze)
+    else:
+        _render_annotation_queue(runtime, state, selected_batch, assignee, freeze)
+
+
+def _render_queue_progress(statuses: Mapping[str, Mapping[str, str | None]]) -> None:
+    completed = sum(pair["A"] == "completed" and pair["B"] == "completed" for pair in statuses.values())
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Cặp A+B hoàn tất", f"{completed}/{len(statuses)}")
+    m2.metric("Pass A đã khóa", str(sum(pair["A"] == "completed" for pair in statuses.values())))
+    m3.metric("Bản nháp Pass A", str(sum(pair["A"] == "draft" for pair in statuses.values())))
+    m4.metric("Bản nháp Pass B", str(sum(pair["B"] == "draft" for pair in statuses.values())))
+    st.progress(completed / len(statuses) if statuses else 0.0)
+
+
+def _render_annotation_queue(
+    runtime: AppRuntime,
+    state: MutableMapping[str, Any],
+    selected_batch: str,
+    selected_assignee: str,
+    freeze: ProtocolFreeze | None,
+) -> None:
+    active_batch = state["active_batch"]
+    assignee = state["audit_assignee"]
+    queue_slice = _queue_slice(active_batch, assignee)
+    full_batch = runtime.manifest.by_batch[active_batch]
+    batch_items = full_batch[queue_slice]
+    sample_numbers = {item.sample_id: item.queue_index + 1 for item in batch_items}
+    all_statuses = runtime.store.list_batch_statuses(active_batch)
+    statuses = {sample_id: all_statuses[sample_id] for sample_id in sample_numbers}
+
+    if active_batch == "audit" and runtime.manifest.by_batch["audit"][_AUDIT_QUEUES["Phát"]]:
+        st.caption(f"{assignee} · Mẫu {batch_items[0].queue_index + 1}–{batch_items[-1].queue_index + 1}")
+
+    _render_queue_progress(statuses)
+
+    pending_nav_target: dict[str, Any] = {}
+    if selected_batch != active_batch:
+        pending_nav_target["switch_batch"] = selected_batch
+    elif selected_assignee != assignee:
+        pending_nav_target["switch_assignee"] = selected_assignee
+
+    sample_ids = list(sample_numbers)
+    cur_sid = state["active_sample_id"]
     cur_idx = sample_ids.index(cur_sid)
     item = batch_items[cur_idx]
 
@@ -1619,7 +1675,7 @@ def render_app(runtime: AppRuntime) -> None:
             options=sample_ids,
             index=cur_idx,
             format_func=lambda sid: (
-                f"#{sample_ids.index(sid) + 1}/{len(sample_ids)} · {sid[:16]} · "
+                f"#{sample_numbers[sid]}/{len(full_batch)} · {sid[:16]} · "
                 f"{_sample_status_tag(statuses.get(sid, {}))}"
             ),
             label_visibility="collapsed",
@@ -1631,16 +1687,19 @@ def render_app(runtime: AppRuntime) -> None:
     elif next_clicked and cur_idx + 1 < len(sample_ids):
         pending_nav_target["sample_id"] = sample_ids[cur_idx + 1]
     elif resume_clicked:
-        pending_nav_target["sample_id"] = runtime.store.find_resume_sample_id(active_batch)
+        pending_nav_target["sample_id"] = runtime.store.find_resume_sample_id(active_batch, queue_slice=queue_slice)
     elif jump_sid != cur_sid:
         pending_nav_target["sample_id"] = jump_sid
 
-    reviews = runtime.store.pending_country_reviews(active_batch)
+    reviews = {
+        sid: review for sid, review in runtime.store.pending_country_reviews(active_batch).items()
+        if sid in sample_numbers
+    }
     if reviews:
         if all(sid in reviews or statuses[sid]["B"] == "completed" for sid in sample_ids):
             st.info("Các mẫu còn lại đều đang chờ xác minh quốc gia.")
         with st.expander(f"Cần xác minh quốc gia ({len(reviews)})"):
-            for number, sid in enumerate(sample_ids, start=1):
+            for sid, number in sample_numbers.items():
                 if sid not in reviews:
                     continue
                 review = reviews[sid]
@@ -1674,7 +1733,8 @@ def render_app(runtime: AppRuntime) -> None:
     active_pass = str(state.get("loaded_pass") or expected_pass)
 
     st.caption(
-        f"{_BATCH_DISPLAY_LABELS[active_batch]} · Mẫu {cur_idx + 1}/{len(sample_ids)} · "
+        f"{_BATCH_DISPLAY_LABELS[active_batch]} · "
+        f"Mẫu {sample_numbers[cur_sid]}/{len(full_batch)} · "
         f"Pass {active_pass}"
     )
     st.text(f"Sample ID: {cur_sid}")
@@ -1695,13 +1755,20 @@ def render_app(runtime: AppRuntime) -> None:
             if not saved_ok:
                 if "switch_batch" in pending_nav_target:
                     state["batch_nav_gen"] = int(state.get("batch_nav_gen", 0)) + 1
+                if "switch_assignee" in pending_nav_target:
+                    state["reset_audit_picker"] = True
+                    st.rerun()
                 st.warning("Xử lý lỗi lưu ở trên trước khi rời mẫu này.")
                 return
 
-        if "switch_batch" in pending_nav_target:
-            new_batch = pending_nav_target["switch_batch"]
+        if "switch_batch" in pending_nav_target or "switch_assignee" in pending_nav_target:
+            new_batch = pending_nav_target.get("switch_batch", active_batch)
+            new_assignee = pending_nav_target.get("switch_assignee", assignee)
             state["active_batch"] = new_batch
-            state["active_sample_id"] = runtime.store.find_resume_sample_id(new_batch)
+            state["audit_assignee"] = new_assignee
+            state["active_sample_id"] = runtime.store.find_resume_sample_id(
+                new_batch, queue_slice=_queue_slice(new_batch, new_assignee)
+            )
         elif "sample_id" in pending_nav_target:
             state["active_sample_id"] = pending_nav_target["sample_id"]
 
@@ -1712,7 +1779,7 @@ def render_app(runtime: AppRuntime) -> None:
         st.rerun()
 
     if active_pass == "A":
-        _render_pass_a_workspace(runtime, state, item, _handle_navigation, pending_nav_target)
+        _render_pass_a_workspace(runtime, state, item, _handle_navigation, pending_nav_target, queue_slice)
         if state.get("write_error") is None:
             _mount_active_time_heartbeat(runtime, cur_sid, "A")
     else:
