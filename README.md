@@ -27,7 +27,7 @@ This repository develops and evaluates open-weight vision-language models on wri
 | Phase | Status |
 | --- | --- |
 | 1 · Zero-shot benchmarking and EDA | Public Devtest scores and predictions are recorded for ten configurations. Local EDA produced image-quality tables and four Train-fit visual clusters. |
-| 2 · Annotation and Dev error analysis | Two 30-item Train pilots and the 240-item audit have frozen manifests. Model comparison is planned for the audit. Bulk labeling of the 1,000-item Dev split depends on selecting one model that meets the audit gates. |
+| 2 · Annotation and Dev error analysis | Human Audit is underway on 240 frozen IDs (192 Train, 48 Dev). The two 30-item Train pilots are optional. Compare both candidates against completed human labels. Bulk labeling of the 1,000-item Dev split depends on selecting one model that meets the audit gates. |
 | 3–5 · Paired baselines, interventions and confirmation | The roadmap records the proposed experiments, evidence requirements and promotion criteria. |
 
 See [current status](docs/STATUS.md), the [research roadmap](docs/ROADMAP.md), and the [research report](output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
@@ -126,7 +126,9 @@ python -m annotation.sampling --verify
 python -m streamlit run annotation/app.py --server.address 127.0.0.1
 ```
 
-Open the local URL and choose **Pilot Round 1**. Complete blind Pass A and lock it before reading the reference in Pass B. After completing both pilot rounds, review the feedback and confirm the protocol before opening Human Audit. The runbook documents resume, stored progress and paired exports. [Pilot workflow](annotation/README.md#3-pilot-and-audit-workflow)
+Open **Gán nhãn thủ công → Human Audit · Train + Dev**. The reviewer must save the protocol freeze before audit labeling. Both Train pilots are optional. The [current workspace](docs/STATUS.md#human-audit-progress) already has a freeze.
+
+Choose **Hiển** (1–120) or **Phát** (121–240) and select **Tiếp tục mẫu chưa xong**. Lock blind Pass A before opening the reference in Pass B. See the [annotation workflow](annotation/README.md#3-pilot-and-audit-workflow) for Vietnamese lookups, country verification and paired exports.
 
 ## 7. Official resources
 

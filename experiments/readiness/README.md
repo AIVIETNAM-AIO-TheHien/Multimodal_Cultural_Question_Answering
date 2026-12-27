@@ -57,7 +57,7 @@ Align every modeling choice with [ROADMAP](../../docs/ROADMAP.md) Phases 1–5 a
 
 ### A. Paired Train 200 Plan (Only After Locked Grouping & Audit)
 1. **Lock partitions first (Phase 1):** Confirm pinned ID roles, Train partition grouped by image, duplicate groups, and exposed Dev IDs before sampling or scoring any validation slice.
-2. **Complete annotation governance (Phase 2):** Keep v0.2 pilot calibration, protocol freeze, and independent Human Audit separate from intervention experiments. Make **no annotation changes** without explicit protocol approval.
+2. **Complete annotation governance (Phase 2):** Keep the [ongoing Human Audit](../../docs/STATUS.md#human-audit-progress) and optional Train pilots separate from intervention experiments. Preserve the reviewer freeze. Make **no annotation changes** without explicit protocol approval.
 3. **Run paired baselines (Phase 3):** Evaluate candidate open-weights baselines (e.g., 4B, 27B, InternVL) on the **same locked 200 Train validation IDs** under matched image/token budgets. Save per-ID predictions, official BERTScore F1, latency, VRAM, and error logs, and compute paired differences with 95% confidence intervals.
 4. **Isolate one intervention at a time (Phase 4):** Test prompting (`P1`) first. Only open OCR (`P2`), retrieval (`R1`), or LoRA (`T1`) when audited failure counts confirm enough target errors to justify the engineering and GPU budget.
 

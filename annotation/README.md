@@ -1,10 +1,10 @@
 # MMCultureQA annotation v0.2
 
 This provisional protocol covers `qa_mena_en` in SemEval-2027 Task 6, Task 2
-(Textual Visual QA). Use Train for protocol calibration and its portion of the
+(Textual Visual QA). Use Train for optional protocol calibration and its portion of the
 independent audit. Use the 1,000-item labeled Dev split, which has official
 reference answers, for bulk labeling and error analysis after the audit. Devtest
-is outside this annotation protocol. The protocol follows §§4–6 of the
+is outside this annotation protocol. The original design draws on §§4–6 of the
 [research report](../output/pdf/MMCultureQA_Task2_English_Research_Report.pdf).
 The protocol uses the [EDA review](../results/eda/README.md) as design input. The
 older EDA worksheet, draft taxonomy and exploratory labels use v0.1.
@@ -31,8 +31,10 @@ python -m streamlit run annotation/app.py --server.address 127.0.0.1
 ```
 
 Use the existing frozen manifests for this study and verify them before launch.
-Open the URL printed by Streamlit and choose **Pilot Round 1**. The sampler and
-app run on CPU.
+Open the local URL and select **Gán nhãn thủ công → Human Audit · Train + Dev**.
+The sampler and app run on CPU. Check the database path before resuming. The
+[recorded freeze and progress](../docs/STATUS.md#human-audit-progress) belong
+to one local database. A fresh database has its own state.
 
 ### 1.1 Local paths and options
 
@@ -80,40 +82,62 @@ Verify the locked set with `python -m annotation.sampling --verify`.
 
 ## 3. Pilot and audit workflow
 
-In Streamlit, open **Hướng dẫn** for the cohort map and labeling steps. In
-**Gán nhãn thủ công**, the overview shows both pilot rounds and their combined
-progress from the configured SQLite database. Select **Pilot vòng 1 · Train**
-to start. **Tiếp tục mẫu chưa xong** resumes within the selected queue. The
-manual workflow runs locally. In **Human Audit**, open **Hiển** for samples
-1–120 or **Phát** for samples 121–240, in frozen manifest order. Each tab shows
-its own queue and progress. Existing drafts reopen from the same SQLite
-database using their original sample IDs. Use **Tra nhãn Pass A** or
-**Tra nhãn Pass B**
-next to the current question and form, or open both lookup tables in
-**Hướng dẫn**. Each table shows the canonical code, Vietnamese name, when
-to use it, and an example. The 60 frozen Train pilot questions have a local
-Vietnamese translation below the English source in both passes. The app
-matches translations to the SHA-256 of the exact English text. Human Audit
-uses the original English questions.
+The manual workspace runs locally. Open **Hướng dẫn** for the overview or
+**Gán nhãn thủ công** to work. The default batch is **Human Audit · Train + Dev**.
 
-The separate API Cost Pilot uses ten seeded Train IDs per model and creates
-its own reports.
+1. **Check the freeze.** The sampling freeze fixes the IDs. A separate reviewer
+   freeze binds the working protocol to those manifests. If the audit is locked
+   on a new workspace, the reviewer enters a note, checks the confirmation and
+   selects **Lưu freeze protocol và mở Human Audit**. The two 30-item Train
+   pilots are optional. SQLite records the completed pairs in each round at
+   freeze time, even when both counts are zero. Resume an existing freeze as is.
+2. **Choose a queue.** Select the assignee tab or **Người gán nhãn** on older
+   Streamlit versions. Positions follow the frozen manifest in order.
+
+   | Queue | Audit positions | Items |
+   | --- | --- | ---: |
+   | Hiển | 1–120 | 120 |
+   | Phát | 121–240 | 120 |
+
+3. **Resume.** Select **Tiếp tục mẫu chưa xong** in that queue. Drafts remain
+   tied to the original sample IDs in the configured SQLite database. The
+   assignment divides the workload. It does not provide two ratings per item
+   or sync separate databases.
+
+### Vietnamese help and country verification
+
+- **Tra nhãn Pass A** and **Tra nhãn Pass B** appear beside the relevant form
+  and in **Hướng dẫn**. The [lookup tables](label_guide_vi.json) give the original
+  code, Vietnamese label, usage and example. Both passes share the evidence group.
+- Both passes retain the English question and display the matching Vietnamese
+  translation underneath. The [pilot](question_translations_vi.json) and
+  [audit](question_translations_audit_vi.json) dictionaries use the SHA-256 of
+  the exact UTF-8 English text. Repeated questions share a translation. If no
+  match exists, read the English original.
+- In Pass A, **Tra cứu quốc gia** opens an offline directory of flags, names,
+  capitals or administrative centers and symbols. A flag can identify the
+  country represented. The location of the photo needs separate evidence.
+- To defer an uncertain case, select **Có manh mối nhưng chưa nhận diện được**,
+  choose at least one clue type, describe the observation and select
+  **Đánh dấu cần xác minh và chuyển câu tiếp theo**. Reopen it under
+  **Cần xác minh quốc gia**. Complete the attribution fields or choose `none`
+  for insufficient evidence, then select **Đã xử lý xác minh**. Pending review
+  blocks the Pass A lock. Clues and notes stay in the draft.
+
+### Complete a pair
 
 | Pass | Sample input | Annotation output |
 | --- | --- | --- |
 | A | Image and question | Subject taxonomy, intent, skills, evidence, supported country attribution and image attributes |
 | B | Image, question and reference answer | Required claims, claim-level evidence and support, incidental reference details, answerability and reference uncertainty |
 
-1. In **Pilot vòng 1 · Train**, complete blind Pass A from the image and question.
-   The workspace shows the relevant codebook sections and a synthetic Pass A
-   example. The app loads the image and question fields for Pass A and hides
-   the reference.
-2. Select **Khóa Pass A và mở đáp án (Pass B)**. A valid record is
-   saved and locked in SQLite before the app retrieves the reference. Annotate
-   Pass B and record ambiguous labels and codebook gaps in the feedback panel.
-3. Complete **Pilot vòng 2 · Train** in the same way. Review the feedback, then confirm
-   the protocol freeze in the app. The **Human Audit** batch becomes available
-   after both pilot rounds and the freeze.
+1. Complete blind Pass A using only the image and question. Use the relevant
+   codebook sections and synthetic example. Resolve any pending country review.
+2. Select **Khóa Pass A và mở đáp án (Pass B)**. The app validates and locks
+   Pass A in SQLite before loading the reference.
+3. Separate required claims from incidental details, assess support and
+   answerability, then select **Hoàn tất Pass B**. Record ambiguous cases in
+   **Góp ý hiệu chỉnh và lịch sử mẫu**. Keep the frozen protocol unchanged.
 
 For a Python workflow, use the matching prompt and prepare the source row with
 `prepare_input("a", row)` or `prepare_input("b", row)` from
@@ -134,13 +158,13 @@ Compare these open-weight image models through DeepInfra.
 These candidates apply to annotation. Qwen3.6-27B remains a QA baseline, and
 the paired Train experiment retains its existing configuration.
 
-1. Keep both existing 30-item Train pilots. The human labels independently
-   before viewing any model suggestions. For calibration, obtain separate
-   explicit approval after independent human labels lock before running both
-   candidates live on the same already-human-labeled Train IDs. Use pilot
-   disagreements to clarify the codebook. Obtain approval before changing the
-   taxonomy or schema, then freeze the taxonomy, prompts and schema before the
-   audit.
+1. Keep both optional Train pilot sets separate from the audit. The current
+   [reviewer freeze](../docs/STATUS.md#human-audit-progress) preceded any
+   completed pilot pairs. Document this limitation when reporting results.
+   Any later live Train comparison needs locked human labels, separate
+   approval and the same Train IDs for both candidates. Keep cost-pilot
+   outputs and model suggestions hidden until human labels lock. Taxonomy
+   or schema changes require approval.
 2. Use the same 192 Train and 48 Dev audit IDs and the same frozen protocol for
    both candidates. Keep model suggestions hidden from the human auditor. Score
    each model against the human labels. Use the audit only for evaluation and
@@ -290,7 +314,7 @@ manifest, and bulk lists all 1,000 labeled Dev IDs. Devtest is rejected.
 Offline runner preparation is complete. Independent of past cost-only API pilot
 runs, the approval-gated live qualification smoke on already-human-labeled Train
 items remains pending to verify live image input, JSON schema support, billed
-tokens, and latency before calibration or audit.
+tokens, and latency before live model evaluation.
 
 ## 4. Progress and exports
 
@@ -301,14 +325,17 @@ tokens, and latency before calibration or audit.
 - Per-pass `elapsed_seconds` estimates the time a draft is open in a connected
   session. The app checks in every 15 seconds and caps individual intervals at
   60 seconds. Connected idle time can contribute to the estimate.
-- Prepare an export from a Pass B view. One SQLite snapshot supplies
+- From a Pass B or completed item, open **Xuất các cặp hoàn tất từ một snapshot SQLite**.
+  Set **Lọc theo đợt** to **Human Audit · Train + Dev** for audit-only results,
+  then select **Chuẩn bị tệp xuất**. This filter covers both assignee queues
+  in the current database. One SQLite snapshot supplies
   schema-validated completed pairs with matching `sample_id`s. Download the
   paired ZIP or both JSONLs from the same prepared snapshot. The ZIP also
   contains `feedback.jsonl` and `export_manifest.json`.
 
 ## 5. Validation and examples
 
-Use **Write paired export to export directory** in the app or extract the ZIP
+Use **Lưu kết quả vào thư mục xuất** in the app or extract the ZIP
 under `results/annotation/exports/`. From the repo root, validate the schemas
 and both export files.
 
@@ -411,9 +438,8 @@ Pass B for the same question with a matching reference:
 - The validator checks structure, taxonomy membership and local consistency.
   Annotation accuracy, claim truth, country corroboration and readability
   judgments still need review. Treat the example decisions as provisional.
-- The next research step is two separate rounds of 30 Train items to refine
-  the codebook. Freeze the protocol before the independent, stratified
-  **Human Audit of 240 samples (192 Train and 48 Dev)**. Track Train example
-  IDs and Dev rows already used for protocol development. Use independent
-  items for the audit, separating near-duplicate groups from development
-  examples. Devtest is excluded from this annotation protocol.
+- Continue the stratified **Human Audit of 240 samples (192 Train and 48 Dev)**
+  under the [recorded protocol](../docs/DECISIONS.md). Keep development IDs
+  and their near-duplicate groups separate. Verify all 240 paired IDs against
+  the frozen audit manifest before using human labels for model comparison.
+  Devtest stays outside annotation.
