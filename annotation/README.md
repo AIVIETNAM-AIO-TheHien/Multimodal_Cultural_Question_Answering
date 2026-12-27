@@ -75,7 +75,7 @@ recovery action can reopen the exact protocol snapshot saved in SQLite.
   eligible frame. Pilot probabilities are conditional on the Train groups
   left after the audit draw.
 
-The Git-ignored freeze directory contains the three manifests plus
+The private repository tracks only the five frozen sampling files: the three manifests plus
 `exclusion_provenance.json` and `freeze_metadata.json`. The manifests record
 the seed, dataset revision, strata, inclusion probabilities and weights.
 Verify the locked set with `python -m annotation.sampling --verify`.

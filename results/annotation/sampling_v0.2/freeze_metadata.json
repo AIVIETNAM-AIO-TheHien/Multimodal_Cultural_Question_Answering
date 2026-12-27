@@ -1,0 +1,530 @@
+{
+  "artifacts": {
+    "audit.jsonl": {
+      "filename": "audit.jsonl",
+      "record_count": 240,
+      "sha256": "596f08a903bd9e2ea0a785d704b34057dbd91583514557f65836237b79681176",
+      "size_bytes": 113912
+    },
+    "exclusion_provenance.json": {
+      "filename": "exclusion_provenance.json",
+      "record_count": 277,
+      "sha256": "b75f1e27ec68c347cde4ef3c673261bac33642e6a2b53bc119cb5aba4607feb1",
+      "size_bytes": 98849
+    },
+    "pilot_round_1.jsonl": {
+      "filename": "pilot_round_1.jsonl",
+      "record_count": 30,
+      "sha256": "f772769e2ba399735267518013f464a352d859436c6f75f3f554cf21c192ec06",
+      "size_bytes": 17180
+    },
+    "pilot_round_2.jsonl": {
+      "filename": "pilot_round_2.jsonl",
+      "record_count": 30,
+      "sha256": "a274fa50df0c3b0f0898d1bed2e0c83a25a68807b7c82b82815388549fb87b5e",
+      "size_bytes": 17192
+    }
+  },
+  "dataset": {
+    "id": "QCRI/MMCQA-SemEval27",
+    "revision": "41c0b5b285778c1bbefceb14bacae683fcacfe9b"
+  },
+  "exclusion_counts": {
+    "by_source": {
+      "cluster_contact_sheets": {
+        "direct_ids_by_split": {
+          "dev": 7,
+          "train": 29
+        },
+        "direct_ids_total": 36,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 8,
+          "train": 29
+        },
+        "excluded_ids_via_groups_total": 37,
+        "groups_touched": 36
+      },
+      "codebook_v0_2_examples": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 18
+        },
+        "direct_ids_total": 18,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 18
+        },
+        "excluded_ids_via_groups_total": 18,
+        "groups_touched": 18
+      },
+      "cross_split_phash_review": {
+        "direct_ids_by_split": {
+          "dev": 11,
+          "train": 21
+        },
+        "direct_ids_total": 32,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 11,
+          "train": 22
+        },
+        "excluded_ids_via_groups_total": 33,
+        "groups_touched": 19
+      },
+      "dev_v0_1_review": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "report_pilot_evidence": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 64
+        },
+        "direct_ids_total": 76,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 66
+        },
+        "excluded_ids_via_groups_total": 78,
+        "groups_touched": 76
+      },
+      "report_pilot_evidence:clip": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "report_pilot_evidence:metric_probe": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 64
+        },
+        "direct_ids_total": 64,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 66
+        },
+        "excluded_ids_via_groups_total": 66,
+        "groups_touched": 64
+      },
+      "report_pilot_evidence:qwen_pilot": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "train_quality_contact_sheet": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 11
+        },
+        "direct_ids_total": 11,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 11
+        },
+        "excluded_ids_via_groups_total": 11,
+        "groups_touched": 11
+      },
+      "train_v0_1_review": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 120
+        },
+        "direct_ids_total": 120,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 124
+        },
+        "excluded_ids_via_groups_total": 124,
+        "groups_touched": 119
+      }
+    },
+    "direct_exposed_groups_total": 255,
+    "direct_exposed_ids_by_split": {
+      "dev": 30,
+      "train": 239
+    },
+    "direct_exposed_ids_total": 269,
+    "duplicate_groups": {
+      "cross_split_groups": 11,
+      "exact_pair_rows_checked": 1,
+      "multi_item_groups": 90,
+      "non_labeled_intermediary_hashes_in_graph": 10,
+      "phash_edges_skipped_gt_threshold": 0,
+      "phash_edges_used_le_threshold": 121,
+      "total_groups": 10897
+    },
+    "eligible_ids_by_split": {
+      "dev": 969,
+      "train": 9754
+    },
+    "eligible_ids_total": 10723,
+    "excluded_ids_by_split": {
+      "dev": 31,
+      "train": 246
+    },
+    "excluded_ids_total": 277,
+    "group_propagated_excluded_ids_by_split": {
+      "dev": 1,
+      "train": 7
+    },
+    "group_propagated_excluded_ids_total": 8,
+    "total_labeled_qa": 11000,
+    "total_qa_by_split": {
+      "dev": 1000,
+      "train": 10000
+    }
+  },
+  "inputs": {
+    "annotation_provenance": {
+      "path": "annotation_provenance.json",
+      "sha256": "7faca57ddd65a9e6fa272c71360699805569fd9a0b2b6367543f442b94c45eb6",
+      "size_bytes": 4559
+    },
+    "clustering_summary": {
+      "path": "comparison/clusters/clustering_summary.json",
+      "sha256": "ebfb89c485e3a0d046c8803c91356b328172681757fe9d4f8627e10a6203ea86",
+      "size_bytes": 9384
+    },
+    "codebook_v0_2": {
+      "path": "annotation/taxonomy/codebook_v0.2.md",
+      "sha256": "8b14c041ea951238999a01e9bf254fe65b8cd23771a2a829fa50590ef377034d",
+      "size_bytes": 17942
+    },
+    "contact_sheets_manifest": {
+      "path": "comparison/clusters/contact_sheets_manifest.json",
+      "sha256": "4110d04cd400811c0b9e7a41159d58258a5b94bdc69d26be6e06d99fe256a481",
+      "size_bytes": 27316
+    },
+    "cross_split_phash_review_csv": {
+      "path": "comparison/tables/cross_split_phash_review.csv",
+      "sha256": "057fa9115a62f28ea673a2bba6c0eb0772741fdc1b7a5c6c876815749bd87663",
+      "size_bytes": 12151
+    },
+    "dev_cluster_assignments_csv": {
+      "path": "labeled/clusters/dev_cluster_assignments.csv",
+      "sha256": "363159de10a9c7bf16d0767649a2120a1a2fc53b381820456bd7bb046bae5391",
+      "size_bytes": 252190
+    },
+    "dev_images_csv": {
+      "path": "labeled/tables/dev_images.csv",
+      "sha256": "33d1adce8d60e4a3ccd4d5f7066fda1b1c08a48c1a21bf652d8e65ddb54028c6",
+      "size_bytes": 307583
+    },
+    "dev_parquet": {
+      "path": "rows/qa_mena_dev_en.parquet",
+      "sha256": "767f7e732d9174e236fd8f978db8033615b92c8326ec5c05d7c42c212ea00f43",
+      "size_bytes": 158550
+    },
+    "dev_v0_1_review_csv": {
+      "path": "labeled/annotations/dev_review_v0.1.csv",
+      "sha256": "513c293b342458e27b925a0d3f901a87c4a11b9e5bc1c7461e41fb95d30ec308",
+      "size_bytes": 8436
+    },
+    "exact_duplicate_pairs_csv": {
+      "path": "comparison/tables/exact_duplicate_pairs.csv",
+      "sha256": "c166f1de0d96d8f0d0dfa769f4804e346718ccc6de9b1f3c6e256cc2e3f49069",
+      "size_bytes": 299
+    },
+    "images_provenance": {
+      "path": "images_provenance.json",
+      "sha256": "1c00ecc2ec3ae7f106e9af267369b99f31b07eedb3de3e300a0c3681a52c008c",
+      "size_bytes": 7302
+    },
+    "near_duplicate_phash_pairs_csv": {
+      "path": "comparison/tables/near_duplicate_phash_pairs.csv",
+      "sha256": "1abe6f74b814abac50715cea26d26f9c875289bc26981d99b49a1ee5965de39a",
+      "size_bytes": 41569
+    },
+    "pilot_evidence_json_attachment": {
+      "path": "MMCultureQA_Task2_English_Research_Report.pdf::pilot-evidence.json",
+      "sha256": "9da51b852d5ccd2acbb92d1e404495c56f577a9eedb25deeabd03365870b55df",
+      "size_bytes": 58884
+    },
+    "report_pdf": {
+      "path": "output/pdf/MMCultureQA_Task2_English_Research_Report.pdf",
+      "sha256": "e3d4da67b6ff07e62f12e124dc0e3e3643201d1978d230342637d9e15ebf06c6",
+      "size_bytes": 411669
+    },
+    "train_cluster_assignments_csv": {
+      "path": "labeled/clusters/train_cluster_assignments.csv",
+      "sha256": "4993942c7040d29bebfb965f78858bbba45dd9101ff4083e81363f0862107601",
+      "size_bytes": 2542803
+    },
+    "train_images_csv": {
+      "path": "labeled/tables/train_images.csv",
+      "sha256": "df34f4a7323e2422e15af8367982dc5cf38717bce71558b017c117ea6d3c20e7",
+      "size_bytes": 3070369
+    },
+    "train_parquet": {
+      "path": "rows/qa_mena_train_en.parquet",
+      "sha256": "828004a83edff442c5548742655308efe726c060f2cb536b2a008703291c7548",
+      "size_bytes": 1484633
+    },
+    "train_v0_1_review_csv": {
+      "path": "labeled/annotations/train_sample.csv",
+      "sha256": "a9a8fe6d81ec563cebf83cfd8223aca96aec9b4ee2ed38243fc02a74c31f3998",
+      "size_bytes": 57098
+    }
+  },
+  "locked_at_utc": "2026-12-02T08:57:29.463883+00:00",
+  "method": {
+    "allocation_rule": "Initial min(2, N_h) per stratum; remaining allocated proportionally to N_h using Hamilton largest remainder with iterative capacity capping and reapportionment; exact ties broken by canonical stratum order",
+    "audit_sampling": "Audit first; SRSWOR within each split and canonical stratum over eligible QA IDs using Python random.Random(seed); inclusion_probability = n_h / N_h, sampling_weight = N_h / n_h",
+    "audit_targets": {
+      "dev": 48,
+      "total": 240,
+      "train": 192
+    },
+    "devtest_isolation": {
+      "devtest_exposure_endpoints_skipped": true,
+      "devtest_parquet_read": false,
+      "parquet_columns_projected": [
+        "id",
+        "image"
+      ]
+    },
+    "duplicate_grouping": "Connected components of identical SHA-256 and all EDA pHash <= 6 edges (including shared hash intermediaries from EDA pair tables); Train/Dev IDs only",
+    "exposure_sources": [
+      "cluster_contact_sheets",
+      "codebook_v0_2_examples",
+      "cross_split_phash_review",
+      "dev_v0_1_review",
+      "report_pilot_evidence",
+      "report_pilot_evidence:clip",
+      "report_pilot_evidence:metric_probe",
+      "report_pilot_evidence:qwen_pilot",
+      "train_quality_contact_sheet",
+      "train_v0_1_review"
+    ],
+    "min_per_stratum": 2,
+    "pilot_sampling": "Remaining eligible Train QA IDs after excluding exposed groups and all audit groups; uniform SRSWOR of 60 distinct groups (G), uniform choice of 1 QA ID per group (m), uniform shuffle then 30/30 split; per-round conditional inclusion_probability = 30 / (G * m), sampling_weight = (G * m) / 30",
+    "pilot_targets": {
+      "round_1": 30,
+      "round_2": 30,
+      "total": 60
+    },
+    "stratification": "4 train-fit visual KMeans clusters (0..3) crossed with EDA image risk (flagged if any of the 6 flag_* columns is true, else clear)"
+  },
+  "pilot_frame": {
+    "audit_groups_excluded_count": 240,
+    "eligible_train_after_exposure": 9754,
+    "group_member_count_m_summary": {
+      "groups_with_m_gt_1": 69,
+      "max": 4,
+      "min": 1
+    },
+    "remaining_train_group_count_G": 9482,
+    "remaining_train_qa_count": 9561,
+    "round_1_count": 30,
+    "round_2_count": 30,
+    "selected_group_count": 60
+  },
+  "schema_version": 1,
+  "seed": 20261201,
+  "strata": {
+    "dev": [
+      {
+        "audit_allocation_n_h": 6,
+        "cluster_id": 0,
+        "eligible_population_n_h": 112,
+        "excluded_qa": 6,
+        "image_risk": "clear",
+        "inclusion_probability": 0.05357142857142857,
+        "sampling_weight": 18.666666666666668,
+        "stratum": "cluster_0_clear",
+        "total_qa": 118
+      },
+      {
+        "audit_allocation_n_h": 3,
+        "cluster_id": 0,
+        "eligible_population_n_h": 40,
+        "excluded_qa": 1,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.075,
+        "sampling_weight": 13.333333333333334,
+        "stratum": "cluster_0_flagged",
+        "total_qa": 41
+      },
+      {
+        "audit_allocation_n_h": 12,
+        "cluster_id": 1,
+        "eligible_population_n_h": 292,
+        "excluded_qa": 11,
+        "image_risk": "clear",
+        "inclusion_probability": 0.0410958904109589,
+        "sampling_weight": 24.333333333333332,
+        "stratum": "cluster_1_clear",
+        "total_qa": 303
+      },
+      {
+        "audit_allocation_n_h": 4,
+        "cluster_id": 1,
+        "eligible_population_n_h": 48,
+        "excluded_qa": 2,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.08333333333333333,
+        "sampling_weight": 12.0,
+        "stratum": "cluster_1_flagged",
+        "total_qa": 50
+      },
+      {
+        "audit_allocation_n_h": 9,
+        "cluster_id": 2,
+        "eligible_population_n_h": 208,
+        "excluded_qa": 3,
+        "image_risk": "clear",
+        "inclusion_probability": 0.04326923076923077,
+        "sampling_weight": 23.11111111111111,
+        "stratum": "cluster_2_clear",
+        "total_qa": 211
+      },
+      {
+        "audit_allocation_n_h": 3,
+        "cluster_id": 2,
+        "eligible_population_n_h": 35,
+        "excluded_qa": 0,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.08571428571428572,
+        "sampling_weight": 11.666666666666666,
+        "stratum": "cluster_2_flagged",
+        "total_qa": 35
+      },
+      {
+        "audit_allocation_n_h": 7,
+        "cluster_id": 3,
+        "eligible_population_n_h": 158,
+        "excluded_qa": 4,
+        "image_risk": "clear",
+        "inclusion_probability": 0.04430379746835443,
+        "sampling_weight": 22.571428571428573,
+        "stratum": "cluster_3_clear",
+        "total_qa": 162
+      },
+      {
+        "audit_allocation_n_h": 4,
+        "cluster_id": 3,
+        "eligible_population_n_h": 76,
+        "excluded_qa": 4,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.05263157894736842,
+        "sampling_weight": 19.0,
+        "stratum": "cluster_3_flagged",
+        "total_qa": 80
+      }
+    ],
+    "train": [
+      {
+        "audit_allocation_n_h": 28,
+        "cluster_id": 0,
+        "eligible_population_n_h": 1431,
+        "excluded_qa": 37,
+        "image_risk": "clear",
+        "inclusion_probability": 0.019566736547868623,
+        "sampling_weight": 51.107142857142854,
+        "stratum": "cluster_0_clear",
+        "total_qa": 1468
+      },
+      {
+        "audit_allocation_n_h": 11,
+        "cluster_id": 0,
+        "eligible_population_n_h": 491,
+        "excluded_qa": 21,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.02240325865580448,
+        "sampling_weight": 44.63636363636363,
+        "stratum": "cluster_0_flagged",
+        "total_qa": 512
+      },
+      {
+        "audit_allocation_n_h": 48,
+        "cluster_id": 1,
+        "eligible_population_n_h": 2546,
+        "excluded_qa": 55,
+        "image_risk": "clear",
+        "inclusion_probability": 0.018853102906520033,
+        "sampling_weight": 53.041666666666664,
+        "stratum": "cluster_1_clear",
+        "total_qa": 2601
+      },
+      {
+        "audit_allocation_n_h": 10,
+        "cluster_id": 1,
+        "eligible_population_n_h": 437,
+        "excluded_qa": 12,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.02288329519450801,
+        "sampling_weight": 43.7,
+        "stratum": "cluster_1_flagged",
+        "total_qa": 449
+      },
+      {
+        "audit_allocation_n_h": 48,
+        "cluster_id": 2,
+        "eligible_population_n_h": 2532,
+        "excluded_qa": 57,
+        "image_risk": "clear",
+        "inclusion_probability": 0.018957345971563982,
+        "sampling_weight": 52.75,
+        "stratum": "cluster_2_clear",
+        "total_qa": 2589
+      },
+      {
+        "audit_allocation_n_h": 11,
+        "cluster_id": 2,
+        "eligible_population_n_h": 518,
+        "excluded_qa": 15,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.021235521235521235,
+        "sampling_weight": 47.09090909090909,
+        "stratum": "cluster_2_flagged",
+        "total_qa": 533
+      },
+      {
+        "audit_allocation_n_h": 24,
+        "cluster_id": 3,
+        "eligible_population_n_h": 1210,
+        "excluded_qa": 32,
+        "image_risk": "clear",
+        "inclusion_probability": 0.019834710743801654,
+        "sampling_weight": 50.416666666666664,
+        "stratum": "cluster_3_clear",
+        "total_qa": 1242
+      },
+      {
+        "audit_allocation_n_h": 12,
+        "cluster_id": 3,
+        "eligible_population_n_h": 589,
+        "excluded_qa": 17,
+        "image_risk": "flagged",
+        "inclusion_probability": 0.02037351443123939,
+        "sampling_weight": 49.083333333333336,
+        "stratum": "cluster_3_flagged",
+        "total_qa": 606
+      }
+    ]
+  }
+}

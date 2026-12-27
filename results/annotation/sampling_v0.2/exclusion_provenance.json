@@ -1,0 +1,2780 @@
+{
+  "counts": {
+    "by_source": {
+      "cluster_contact_sheets": {
+        "direct_ids_by_split": {
+          "dev": 7,
+          "train": 29
+        },
+        "direct_ids_total": 36,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 8,
+          "train": 29
+        },
+        "excluded_ids_via_groups_total": 37,
+        "groups_touched": 36
+      },
+      "codebook_v0_2_examples": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 18
+        },
+        "direct_ids_total": 18,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 18
+        },
+        "excluded_ids_via_groups_total": 18,
+        "groups_touched": 18
+      },
+      "cross_split_phash_review": {
+        "direct_ids_by_split": {
+          "dev": 11,
+          "train": 21
+        },
+        "direct_ids_total": 32,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 11,
+          "train": 22
+        },
+        "excluded_ids_via_groups_total": 33,
+        "groups_touched": 19
+      },
+      "dev_v0_1_review": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "report_pilot_evidence": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 64
+        },
+        "direct_ids_total": 76,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 66
+        },
+        "excluded_ids_via_groups_total": 78,
+        "groups_touched": 76
+      },
+      "report_pilot_evidence:clip": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "report_pilot_evidence:metric_probe": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 64
+        },
+        "direct_ids_total": 64,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 66
+        },
+        "excluded_ids_via_groups_total": 66,
+        "groups_touched": 64
+      },
+      "report_pilot_evidence:qwen_pilot": {
+        "direct_ids_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "direct_ids_total": 12,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 12,
+          "train": 0
+        },
+        "excluded_ids_via_groups_total": 12,
+        "groups_touched": 12
+      },
+      "train_quality_contact_sheet": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 11
+        },
+        "direct_ids_total": 11,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 11
+        },
+        "excluded_ids_via_groups_total": 11,
+        "groups_touched": 11
+      },
+      "train_v0_1_review": {
+        "direct_ids_by_split": {
+          "dev": 0,
+          "train": 120
+        },
+        "direct_ids_total": 120,
+        "excluded_ids_via_groups_by_split": {
+          "dev": 0,
+          "train": 124
+        },
+        "excluded_ids_via_groups_total": 124,
+        "groups_touched": 119
+      }
+    },
+    "direct_exposed_groups_total": 255,
+    "direct_exposed_ids_by_split": {
+      "dev": 30,
+      "train": 239
+    },
+    "direct_exposed_ids_total": 269,
+    "duplicate_groups": {
+      "cross_split_groups": 11,
+      "exact_pair_rows_checked": 1,
+      "multi_item_groups": 90,
+      "non_labeled_intermediary_hashes_in_graph": 10,
+      "phash_edges_skipped_gt_threshold": 0,
+      "phash_edges_used_le_threshold": 121,
+      "total_groups": 10897
+    },
+    "eligible_ids_by_split": {
+      "dev": 969,
+      "train": 9754
+    },
+    "eligible_ids_total": 10723,
+    "excluded_ids_by_split": {
+      "dev": 31,
+      "train": 246
+    },
+    "excluded_ids_total": 277,
+    "group_propagated_excluded_ids_by_split": {
+      "dev": 1,
+      "train": 7
+    },
+    "group_propagated_excluded_ids_total": 8,
+    "total_labeled_qa": 11000,
+    "total_qa_by_split": {
+      "dev": 1000,
+      "train": 10000
+    }
+  },
+  "dataset": {
+    "id": "QCRI/MMCQA-SemEval27",
+    "revision": "41c0b5b285778c1bbefceb14bacae683fcacfe9b"
+  },
+  "excluded_records": [
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2449952649279c926d671f49149ef46e1400a985021e2dc26d2086bc58eaa91f",
+      "sample_id": "002f23472a62bba4f3d78e640ce79c9097495d32bcc089f5d3c1198bc494e5e9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6b0ea36ad397ae651f0cf121cf78d28354d1adf23918243a5fc8109a320a1cf4",
+      "sample_id": "022f75c97ab247d3ca6a6b02d032d1d4a232a29b8467b7c941f0ae9d7f38dc48",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7fa18cb70b7cdb5607ddb137ce7ff1cb124dadf96e10db3274a8a3280b75969a",
+      "sample_id": "028ce4c70e1107b38770548a4dd2fdc26118e003617d2e1c830236d78e1343cb",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d9f733cf414486c557b9d818884622d1466556d1486c83b79733e8671b767c3f",
+      "sample_id": "02f2f8c9405a7def55e56685ce8e6f31ced72f6f561753628ee5b7c66c99edf0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_acdfa1d4451a00bda661b5caf3e5c9015d3618e44d562f8e7585392a27748ef9",
+      "sample_id": "06f00f4258284000db2a7a575146ed9da9ab14a729f5a1e86bc0473221fef4aa",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_03f733729190ffd7641d7899f7a9c6cf3533728cb920df7b8becc3dfc7cd7ba9",
+      "sample_id": "088a64838a293d73f552c18cb52ada8546c7a34b78067c32c68d2378fe02bf01",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ae472ad5726d6b8198e0c9ba7552000d4e478bec96730a362904a67a61dda4c4",
+      "sample_id": "09dd7c92ba1a2a6f87b7d0c03eb2b754746e061c7c0ba463c4105e577881eccb",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4facea837d38296cd7c4eb615e45af7c3428a09900941556baf80bda146f14e2",
+      "sample_id": "0a816afca8a7896a9acf4860b318c8a7d09f3359032bdc79ce074aed3722c831",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_35a46bc15937011a81f611438219f13ee9ad76e673d33fc14cfb6e84129c29cb",
+      "sample_id": "0b18276961323052c887430bcbc7e79b72b5014e65786f47f8fa28610f73501d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_82eed5c4f00e19ad1f50bf9d8d0ee578284829617e10beff87405f2e4ded44bb",
+      "sample_id": "0c4e266417dfbe36f09392398f539b73c4697cbaaa2e1ee7920724363701d31c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ef62ce37603291f0732ed1b9402ac83bc33a9b2def528c6eb4b9d38762e3af71",
+      "sample_id": "0d4a39f6ccd99d24226281eb516d268db888a7954f0aef474aa4db4ebdf0e2c6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_148f662c3466a8c2ff1702ab874e5a630031cde439e86114d274ba5f5047e9d6",
+      "sample_id": "0d70754dac97c1dfc23b5d3e3de9b4ef69f9e8ef18b14e64a756330b6b53323e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_68d70991f1ac703d33aa29cd0e73492f88ca8588af93d9e973cb91b56c70bb42",
+      "sample_id": "103a2554be8f597faaf9c183c3dd74b6f4363780b4523bcb4b3c354f0075c085",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c617faa3b1d63457bb8da419d687e977ac2c862f6d44f4c181e8ca57324efbfe",
+      "sample_id": "119cb28e48fced34d7b57400b0577173bc404fb2a5f9c8940ba5d03de6bdfb04",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2581d6e5e3e0fb77493ddf01f2d06fe7ef5a26b10dab6131885a8e803d8b7dbf",
+      "sample_id": "125457f9196ce4a22655a41933e8f2f530e04ab40f330c6e8504529aaf8c1dfd",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7659b2279e2e2ab79a8c29c155b8dacaff794ba49d1d1aeaa08a2f67f2f02703",
+      "sample_id": "137923f3feeeb96e11374c93c5f04fc4552096d7aec9ca48c3a0248d372a2bf6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_882cbb45d6c47efda503d12181a4750a985f1cfbdd8c1cd15950b1687fad58c2",
+      "sample_id": "140094ce7d5e1555413956b98fc3b36b8f57a2a275e8fdadbdc5850a16e95fb3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_26191e3dee3896865ae82d736746cd3ff92dab4efa3ec76b0757d410b9caeb90",
+      "sample_id": "179c8abc236d25a6d21d705b53d0221e0efcc0fab923cd4793f81071ad02cb2e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ffe6ec5bc214015bb0c6c06e89cbca409396502a2b83e3798b65f7a88d461dbe",
+      "sample_id": "1bbbeb53908ff3bec09083a94aa838e717530c0a2f6ac7226b5ef84391cd9a9a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f330289aa8004135bdf40bac1091de9db9c81faf3be6a3ffcf342a18d1b12f16",
+      "sample_id": "1bcb3f1eed885937974d42f6f952bd7429f40565038df6d716e12ab77d6d680a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_97c263a52688235254d61a47b1764c040c2a6003d2bba689a67b507ab1e6c617",
+      "sample_id": "1d6340174a4283f24e1ec7c7c1424d987bf44fd8477ef1f48c1defe5479f9812",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_03f733729190ffd7641d7899f7a9c6cf3533728cb920df7b8becc3dfc7cd7ba9",
+      "sample_id": "1d85b1a561db5bd81a5985ed35a28986950710597ff775e402db8262b802374d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8890ca1051d298e76d74f40094fdc4c564878e51d7cdff6f61f16537e64552a1",
+      "sample_id": "1e0ffed6354338a4b6e6b8430908b9434765b42ad12ce5c4d6cbc9550b704844",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8ba665447e9bd3881e3c9b5cf53d39a347f9549a9aa4dfa9f23fadb1dd28938d",
+      "sample_id": "1f811f1a6726f7ffd68b55ee380d15873ed7af7ce83c038f3979d4fcc2a8df6f",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_25603b03a47cac31ac909a1675f160d4f36c1b19730d9c7e8a8c0f8525c56ceb",
+      "sample_id": "204c7d954ba22c802cd67bca9a55d5dcecd2661ecf65257b4fb4d2ac5a18b154",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_23d5fbf80ff9b59b7b28078885f27863a6b3f84501b1f0a4d40376812dac0c23",
+      "sample_id": "216134ac13a0b8e327cde6787d5e9302fffce4262b2bd9c14123bc3bca04056e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e21103273362f0f8fdf96f5707b29860db51c527d6833cb4a5f29cbc40a3f982",
+      "sample_id": "21e8b94b660e5f0c2bc033e28e0972760e1e7ea070e7bb5cad2d8b08ea04497f",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5db3bc4e492fd2e1aab3178d7ab9d027717235bedf19227275bc680d7850afd9",
+      "sample_id": "2255dbc3912377c804d4bb6a22f4064f1311975f601a403971aae69383933f22",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_92c28f2269a6c04c5311fd0cad39da00b9f0b092f237d61fcf59d0a0f57f3e2d",
+      "sample_id": "2539ba80e9b5d983f3532089b42f261fbafa8d5608b7b1560dbfe33a2eebe670",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_26f560c63ba85080f93946435a72297735414d345166b6ab193236d16b2457d5",
+      "sample_id": "2766da28a8e05197338fbfec4c069c9d2d94902a897edc3747f6bcbd8cec5b2d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_299e041995c85e428d94273e280063a41016cb232041138a9e999f14816bf178",
+      "sample_id": "27e09631047c2a61a229c8cd3dc4d7ab3a53d93dc2d628633cede5a949939b39",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8b06725d18ce4dea092dc4872b5aa6223a6dc0ad69816cc3837bd4e2e50df518",
+      "sample_id": "28749702ce6fddb3acca5c6da754e8c53675db3e572b45b4cf116c207025e033",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_9e444b24911af4c8b80314c54a8db913b712ecbedc44976045b947f81c53b651",
+      "sample_id": "288381b26adc14911bd5f53977a2e7009a36396d108888da045e6b427fdda8a4",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_02cfde16d5faffbc573697268df7b368298429f0d9f705bae8c6e69a41b2c8fa",
+      "sample_id": "288d40ea7ad3adffc65ef74f6f855fd1895e2b72b8499a26899d7230370f9cde",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c4c48d68154e65fe725c95bcac9291d594723e3aa6c0923e2cda3ec2074ab23e",
+      "sample_id": "298b6558071407f157471de0006b841c3580e09fec02bc40af765ca9d55df905",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_31de51aa35a0aab8096ae9a1ba27d65c26829b4b3f24787689891a75157beb02",
+      "sample_id": "2b0e1f86f1e57f610aa1baedb4d3fcc3ccbbd4d6da4373bfcafe4576ef2100c8",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_085aa8a716e738e493a77917ef772e0ba01c2d3e1b30b2f978c70c378fc38d6b",
+      "sample_id": "2b2a965a4fa4a29e4800780937db8ab502aa60288e01033e757e751433d4eb12",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_679d24d865edfc2b6324ef26fb6134b6a0e50153154daf9cd832c657b5750ab6",
+      "sample_id": "2ba96c77839e004cd6febeb089f0b08e4f6da042a350d6684cf72ae56c059521",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d772ad46815c8a274d840fa5319ba90ab7212c6880213f4c56cd2e016d67299e",
+      "sample_id": "2bcd1543c0ed29a9e5a97bf7873d48cdb465cfcc8d8c36e104e720d719732e2a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_2acb21270c346c81d638903dc68592f81981c6287d73ca22d46beef1bc2fd7a4",
+      "sample_id": "2e1e7a41d6eaf19b1d31ec4fe2e19a17c44e4dfafcd70e4e2c13f9f34edf5f86",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_abf910ed7095e0e521b90a6de92191b20877ecf26ff2a391a72a8a9a5c7a2cdc",
+      "sample_id": "2e8558605c14672fa061cddff768791af230d0b0e381dc735aae630da4ba4d4e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a201d1cb2897df85f46fbb0f58e6460aea342eefd5ebe5c9bcd2f57ace838b0b",
+      "sample_id": "2f3e2d5497a35604c4fd09147161c898d5d233b5798498921e33fd612db9cc37",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_bd901f0a4f333b47145f8673bee305f64675252917b282facd6a0c3595635b60",
+      "sample_id": "3137a0e0f701a0b1c7434dce2b8071e7372793e0ae73e87e6f77ecb96ea25448",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets",
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5b545912ffddc8b5a71f3e717dfe638160ed082766bfd5707d9302bb8f0f0882",
+      "sample_id": "3244780cdcd1ea225f8be36c983ff0484c4f88512458687967d267b4f2dfc36c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6062049d002dca54c67f664f8dd0affd969ba25c282e74595866cc29ddc55169",
+      "sample_id": "3298ef309bd0ec212bfb4d1fe50c9c0073b98cd555ffff7609d9d794626a8cb4",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_24a2f06dcafab26954904f850c7a341da2857955fd3ef37d6cd53355d33965a2",
+      "sample_id": "32f55e88c16451693ab62952e6dc7c2d3f00c466af8bba8914810bd89187c834",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8df168398f527be6ca8253189b4642fb78d0bd8080343589e06cd989842b2f54",
+      "sample_id": "343c6c71b706d21c6ec3371186dd4d37f28155b86b88ae3b6c7d43ca8d203654",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_40d5464991860633089059b3f0408410fb249b3a3e3b69bf54f9a956902b9f39",
+      "sample_id": "34b38a76cf0a04dc4cceac06b3866f750ee2f37718cfa0c85c3122f2756e339d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c089d74fd36a30019ae8e1e53a25c46bb4787aa5212c5dce69740936fc0476bc",
+      "sample_id": "34ee3809e428b5e98e8c1361d0d3f97b93130a972b3de027ba08abc251946b2e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d59e614ea8dc5bcbbdd6c7b56be050c32762e691534f99dff6f9253a6066f74d",
+      "sample_id": "3578c2678efe344d88560e08742065f058291040d797bf02ab5bea191c508808",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_458a07fa418a36581ba81ca5af41c2025aeb195b8ef95f40005a77a7a9758658",
+      "sample_id": "38a9a90272ce88da46a844b38a5592bccf5b19ab5b7a00d065d859b08d4dd796",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e8f7dc669601a0a88933bc0b417b73f264b79f86643d9221c6a2c34ed357242e",
+      "sample_id": "3b4afe5f91ba7eec39cb2b52b5da0d2bc743c551e5b43b53eaac78d82c3c77ad",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c2af62fbfcc9948222da599a959535cbaaa6a2bd0c73377a8022152c9e9d72b5",
+      "sample_id": "3b622c051ab8dc76fd5691a2361625a7b86c23c59cda3d09395809d5e4619aa3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_743d6ad7a43e76f4938ebee5b6d28ad818685a0c5bf18a9c6fb4ee1823628d44",
+      "sample_id": "3b6606820b8aa48dcf10c6b303a0acab3fec474b11443c3cd6ea62399751acf1",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ec98e53987e256669c985996fbd1a2db448fa25bbe1fda09562adb45479f894c",
+      "sample_id": "3c72d1e1447ac7df134a57ea54b4274a227df9f4217405ea0da8dc44277cc8b0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2a7e32ae9a96e732fcb30e848b47f4ca66d148b3e3b4f43eea768316563a1527",
+      "sample_id": "3ca08c19dc6e94307275ce393d238993ab5a642a38d5a4a7c4b9707c41f5bbdc",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4c48d823093e05487cd51e545482f763b0c21391422fa1bf4d10014b52555704",
+      "sample_id": "3d0a4fee6531db1333984a329e90655b9858752364424bb00909954e306679fd",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1c919538c6558bc149ac68c45de5a4b0299d61d40a9d43b8829811a480fd8b30",
+      "sample_id": "3dc2682fb69d01f3b24ba100e0c9ec66b9d27cac50b5f736b086096f18576fdf",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0ffea450f1f25041956559a82ccb2a874b5cffb4e97b720c93898a3bc1968c0c",
+      "sample_id": "3e80be097b60c92b473814f9ad53db6e63bf3229543924b45eb7329a42cdffc9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f86500c21be8970f8c499fbfdbb9af99a6c793bb56ac29836d987b4480e4dc17",
+      "sample_id": "3f517aa09f1c9e48b6a3697e57fb04c582ba8e63637ba58224e3320eb736777f",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_0fb94c22eb566989ac4403323f793f8ed65c92ccfc9943790dc6d6749101f85f",
+      "sample_id": "40fb883a9ec6b060edc8147f9bd7ee6a0f849e97e8a12a5dc6112572a38c7620",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_500d995b05ac8870494ecf9e6b28ec2ad4f4e9bf7b2a8ae8c399786a51221cb5",
+      "sample_id": "413e86ff411e437ff5f9b8df434b436d70c9b1703e00e017d1761c70d5d669a2",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_448537a239bc6b9423d4c7b64ddfb7e8254b631be7cf05e1545020a29d2ed912",
+      "sample_id": "41e4c3ab80e7fadbd550ce598eba02c1c84cab8da87f4e70f53cfdfa1d402148",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_183e33c7a3c484eba43e6d9be0614568a1bc16b94eacfc3327d0f4bdc368a5a1",
+      "sample_id": "4299a3511e8e2011361f62e2b984729fb18a0d38ad86fbb2b00d664da31c1300",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fcd7f32251d05eddc886baf9c5a473d0060fd6fe6b4ccde5287c42f222c9d7e5",
+      "sample_id": "42ed2baaeff894b45e96c14753c29fd6466afb77ff8363adf8c4b9691d0b3ab5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_80faf436431be7689567409f70304c0a6d8364bbd69a436722337d9d5282824a",
+      "sample_id": "434c0ab80e8b0f2f62acfd7fd4d9eb52eccf7aebf058fe1d70bc5dbda3175b99",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4fb5993064345d09735a00888486cf51c013c44d0bad6c317ed56582608f811d",
+      "sample_id": "43c45ae79fd6e95f807c58d90135765543855ddd261fc24c2724a35f6572faf6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0b45479c6dcf519104bad1bdf81ba9a77b36f153eb433ad029f982721542a84f",
+      "sample_id": "4406ca39bcdb86a564eb82a55a4d8242c9abe48b5063b0abf59df983d514ae74",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_15dbfa77c1c039874ac1f4ec04cc0f3205da46f54c28ded202da13d03b6cf737",
+      "sample_id": "44408e51a1aa283d5a465d2147bd2b99f24029c81837712a43a897b81f35f2da",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_75e245bbfb7caa4b9daa39b989905c6a0ef7ae01377909f0f6603887348a2f92",
+      "sample_id": "46027db33987de53994c43f3723172a99eeece4fbed77298b0e8ed0f56a13595",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_58012307219fe389bdf1b3f3a4102805fc8f24a1aaa458f04f1f044c4476f4ec",
+      "sample_id": "46fcc385b21317340009ae2216bc250c5ac1b37618661b5548759d474b6f4f0c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_debcb29b2806bc486d81a0ff92559aba68400936e45c12e161370c8d45b68f24",
+      "sample_id": "47749d725d33c72767b68ec1b7c7973be096bdea9e05d90d7bbf2d6f7519e63a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a09ef7612dd732040d8472434f0cf5cf46509d230cf63257f0df6a44968aeeb4",
+      "sample_id": "4807cd98d8775755d9d1a284c6137497eef22116b675b6e3b15f2d63927cf96a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5ff5401c6fe43599b223431cf1ce7c4cab910184385ed67cf20d250652de1862",
+      "sample_id": "49cdf717c1ad9946b45c4ffe2b8a296acdd340b20428be8a6e46ef7333f141c3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_47cc7597e9e3e8f254f9e16fbcdf2a369915a2605bdf953c40e3b17f2be874a1",
+      "sample_id": "49d119873db54392cc65dc66e5c730b6df158d01f6390ca940cb97ee07ffc8f0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a0565efe912c28ff03ce3dbaec870600573d943d532ec561d52ddca391d42420",
+      "sample_id": "4be63ee06429a906511a03a1e2a4d20569d6227566a1acde803740d197f1afe2",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0ee65bb0b8779785e4d65c4b2b8273b182856774ece220b23064889c043df4a0",
+      "sample_id": "4dd114bb3a38264f6409d96af2d0aad72571625c42f29da45c69b3a8b0ebfd31",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a093acb7ac012a87c8bfd4d1b2fc32920b64728af166956b91879a7bd1ec46fe",
+      "sample_id": "4e314288ae08579d740adb98cf4c0142ae137d95772c22ae2718437e955fcae5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d4e10a9060610f9528f732540247bee200b40e10287a9762458f52ccc26f5510",
+      "sample_id": "4e9fcbd45d190a62c037b24a014242cbd266890512ef60a03b450b360df63dae",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_191960ef01922a290e0e259d24ff0af5d08c0af2670b3a9ad5f748f64ccf88e5",
+      "sample_id": "50188d1e95971192b38d164f79d2a0b0bf135e4e86bed4a0774756d315460b82",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_122bcadcb78507e8e044bf295f85d251ec055574de14a4c78443e84a1dab9bb2",
+      "sample_id": "50fe135c174e8cb464bcad2cb3f58f8c90007039eb986644e23b6a5124d323f6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1499865200a7af262df49def123ddf18d1a7651609f7048d46785e71ede4bcb7",
+      "sample_id": "52bba562639ef4b304ce86a6112d7fc3a125b65e0583325cfd2719235c1d918a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7f9ac0d653abf9716aa56ca3ba0ac05c0690400289886835c0490110ac37680d",
+      "sample_id": "53327127bdf6d4860c16a93d114f4cc1b1fd4eda2bb4aa5a61467f603a832caf",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1249f702c109513922ec97e361d9fc82b52c0d8621142630c67dac4a3d6b9c31",
+      "sample_id": "56714b1b9833d8450001d0c2874038ed37a392aa7dc770c343bce415e399405f",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4a73fbb1d4ed037866ea9584e20fbfe3009e52afbda16d11f1e2a341aa58201a",
+      "sample_id": "56f8102529bc5ecebaa0aad5bb3f3cf7f5cbbc6ed54873669b135b23f2d06f62",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2563b364d2aa977c0aeb44f1ab6490ec917097b2941858fb28622be7e617ba5f",
+      "sample_id": "578575f4ee54dc44df0da2b3a5d969c3a651e08df7599f066bcea023e5b6d144",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d80796f9d20169e397bbc0c96bc15ad28eec7764c406e948063ac9286478ac9e",
+      "sample_id": "58363c7bc8c9ac77d7beb5678cb1f9f2812ee800d728b092c57e8f6dabb1cd6e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_aad7c772259742a042d49048a4f52392cfa095546d46f0c235eaa9072989ee86",
+      "sample_id": "598da2acca7a140570c77e2d5474f56ba572e63864ada7334df68787cb4c9578",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9278098d4b193419c001aac76b6e0db7169076cee2ae46feb0e6ad5f4dd48724",
+      "sample_id": "59b51301086405553ac80b7b2d21d058c8b9bc7a152afd85fba903fc1bebe9a5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_21d42cd3ee09d39597dad608f2db43ab50173f30095828e5c9da80598104a301",
+      "sample_id": "5a021875f8800be4c74c5e3a400aad492e6f0dc2544546f40a7e3c3a4442a459",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d5fd79abba7113b78fbe1d6f5564facc4055fecee3142b38268eff8197d93615",
+      "sample_id": "5b0240cf54d7632a5a46e3a42f2d70ca5d3dc4632cc8f73b3f69a0d8ff5a604f",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b71df1f55b31df228b9b4499a18624525b485b311b3421a9602d1be367017354",
+      "sample_id": "5b572d67cb43b81e8c00bf9e0e31c5262e7fef623dd1ea024130c81dbe294b27",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d70f095b8423400481db63890008d088f6d6bfb039c9125fc9b0e9abdac8a8c3",
+      "sample_id": "5be3fcf5d7a5cacb4136c691c11f2800dd3d0c0cb84062e0d25f27386b7e98ae",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3e3ad9a5c1e95d908302748823653596c9869e83e841d06b17dca1f03be6d2aa",
+      "sample_id": "5d4cae4d41a12be66f2827435815bbf278c9980944d54c9766859d43579f72e9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8feb821dade66f97abc5805aeb150cec4d4bd3fdf53c631dfd6ac23338e772c5",
+      "sample_id": "5f71cb110f9cb18e0e72a1ae7d4e53d29a8744f1be767bed68953a9be8fab640",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_257a57f2c866897756000c845b429ba73d06c7d255c5eeb93a6df93fd295f7a9",
+      "sample_id": "5ff8612923fbdaee6b43220a976f8e773fe0907aaee0280111bb60853aeda87d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c575d69222548440b2e739d3c421f3bcc2ffb0e8a5707fdadc69a24419ab9b7d",
+      "sample_id": "614d8b9b525f01dd1f88f1cf6e2e6a5ba2ca587d56c933ab9118a113219ecb05",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1afe1831920cb4ed8d20c6a0bde9527c4b5913773ab1c62c48d8c89e619f6a97",
+      "sample_id": "617b16dccfe646ef524b0755ff3ed359462fc3155bc7fdab9de7215d5b445516",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5a889f12d501c24a961932d2cdceab0d1a58fca231c17ac4877e4d9e368aebfa",
+      "sample_id": "64a17b99e7e0e89c7a78d7eba41ea778c89a62b42599c19bded101b3cb39d325",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e30262e70b02d524a583221cc9c290fd2731d75cb1b50d2121f8242f63c7e178",
+      "sample_id": "66b2bb6f82132efe1c4385c5a46de636f403c434415e288074701cd8d0aa8e65",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_851aa17f59efa985d67cfaf6b20687a4c1436d77de6d1a72dc48337b0ec0aa49",
+      "sample_id": "66cc38e07b7aa3fa48efda948c9b77b8e84ba53fee41ad0562247224b1fc17ba",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_76f715021beb6fddb18585fcb2a4deb4bec8a6f84ffcdd8e331852547ee52a14",
+      "sample_id": "67862145f52ce1d0cdb8d38eca60b66144a0cc8a4106ff8388de238e4dc6b4f7",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1a43c8633fc8995725ed2f143534584227fe04c05ef7affbe94ded9f12a66e2a",
+      "sample_id": "68cb6d9c0da06e9c594cc5f4c44948c5744572896f61cbb7401e723b7bcfcce5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b40910d8dea10aac4d34d71b530b02d048a53012bf8b96ecd3f1460063810664",
+      "sample_id": "69a1f463b4c028a6f9d7e178e7c07bbb5a1548298713f7916d8a5e4eeb2d7991",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_63a5d89be80af268cd91fd325164a2b1cfe07a423002b7705d399b18c87fa935",
+      "sample_id": "6d2f6f0410b089514d4954bb8b90113649bd79b8b87bbe4c32d3d0bd0af65757",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_1846bfea8d98dfa943ec39522b30c73d9f98beb2fe1010e16b5ce5dee8d42e71",
+      "sample_id": "6dfa0b55d7e5e4e1873b211d200620ac4c19a7fcb077345422e0c57ec18b70d6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ae9199255fa2eb666b5df08f9ac783794ea8997c647df8049219b539143703f1",
+      "sample_id": "6ed4186e894140d9dee3bd635964831813528343571e75e34704620c4900d436",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a05955e263aac4a65e726891b2f1c5916a61ad16390e40864fc60a9e3ab368ce",
+      "sample_id": "6efa4c2aa373ad01b4ad5c22042051f1ee3272dc09ed9a3fc79b2d66e8490ecf",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_70c331d832a5e51e958e4eda0c6e9ea5ebce08942f80a213849925f53adc1552",
+      "sample_id": "6f3c71549c1157445728254d96d2a9aed09a2876dbc457eec080ed02a1d88377",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fd68a327d6bb8641b56dedbbc39f691dcc03c46bf5d984f37fa6c08bb0a08901",
+      "sample_id": "6f59f2967bf41d1324233e206a92a49266f7a79ed262ea4766f710ac179bbfb5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3ccecb50039c79e904380a626902dcac68857f2305c496814bf28fade9d4a642",
+      "sample_id": "6fb27cb63257e26288794914791d54d8674b0f366ad1bd3f74f4e402fe443c30",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c85e4edc56e00a2e1cd4de10d7821d924342b1bf6d13d0f9ea5e786f93093f45",
+      "sample_id": "702cff985e7b3f29b41ccaffc157ee12dd77000b89047c13831f991f7e00282d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0e5c9268563e92e21531d314fd2ae2d54de9a615a48d0cf7eb22a60ef025f1d0",
+      "sample_id": "70810664548d8394394f37c1b5d10f6df6eb1b85d834db78e3f6aa95616cbaff",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_258c9143db1db137f8418afed9eb6cca6a78da92f7ba426f3513c77dc00c138c",
+      "sample_id": "70f1547a9a3133374a8d4079b51f46b1620ca3686a63b4905d478c21f3600981",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a27a8e0b36521e824cb41374d9cffa98e9b221b430deb30238ef03585f9d8e65",
+      "sample_id": "714f0fd6de74f34e403079e941b8af6fab16ef7d5625dc8bddd5916df69f6082",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_432a1613ac8ed0dbc7f433ff3ec1fcda149c04b38c800b4cdd373b4d4a99939b",
+      "sample_id": "71e0f8bf65faefc886e520e22029d0804838091526e9d6a85c0b925b9ff633d0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3fc6c80f7630ac6eed87ccd584e671852d5fa2b9553038a9cf34f3cfa22afb36",
+      "sample_id": "732366c4d2d66a15eac8670bbf1c5f7ba171dce0fa01ece48ba5b03d1b3eab3d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8a2d5326b80aa6f625473d07578605022a4c04268a29971377c7fc59f15d0918",
+      "sample_id": "73a0bfd64c50e826c9c0d94767c78761587ade108d05159e09c883cc0a4742db",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_43be3b8fd29f4085cd224a07c15a921e81004e4617e5bef83852c33de51f9b31",
+      "sample_id": "74fee6dc9c37690df4d64af17fee3fb0759865452dd0d26a96878810d348be52",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_66b2f0d2698b518f916a6b6715afd9433e09f492153cd9dbbfc71e76195ea035",
+      "sample_id": "750330f0762a549ed672a86c1f14c2b3f9d5d5a694911b065857b89f95c172e2",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fa2145d403807c2f362ba6e33cca7e96093579819fa6b28bc274c144b6326b1c",
+      "sample_id": "751fd3fea4acfca2e3aeaa5018f871ee46fde79701e0f7f985000b3ca5779a1c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_2acb21270c346c81d638903dc68592f81981c6287d73ca22d46beef1bc2fd7a4",
+      "sample_id": "755df0babcd6092dda9fad988c31d66b19512c152becaf93085f2a8f63043f92",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5aeaa0f9e47337c84032e1b3a089066a70b909e2c4eb4eb90b3519f2ad3a0637",
+      "sample_id": "75c8c48cc540e089d086938048454ae297fe822d2756b7c5e3a9ca29f3e90248",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6f2ea57f14ab0f0fcf464eebebce93bb410de1abb85d40821c15d0167ae2e108",
+      "sample_id": "75e68e50ffe775f16a18bac65e8735d52b24a41630cb907cacc312b919eb8224",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c35749a7615b0f00623c4859d0986441a527cae181a62fe77a59e2d32a7d7e0f",
+      "sample_id": "772e63c7a47bc55ece830f4596ed2133cfa0251da16761f4fbbd9d205dd783f9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f43724ce30b8a1934af1cebbc0c3c11016880500f46154d08427026a8fe1f2d4",
+      "sample_id": "778e43cffcaa898db7744e3e2f0e392db360b72460daad7163fc5c5678278088",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ef72292fe96252b277f484e5d451820bebec60282690c968f0e29c6dfcc55a1a",
+      "sample_id": "78859024565db0c74450c6a2575b3eddf989160be27a54e4907aee0bbcc235e9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_469b808e2845033dc45d562e99026d2f534786274cb17b1c2ce1e9747fe01636",
+      "sample_id": "79bc914897ab8992dce8fd9d1844a8a8a657d7c428dec6ebba21f8b6c4d418ca",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_87c3fd1e67d05a947386fdef1bdf3d682b0f43438f117746903a3bacf3487452",
+      "sample_id": "7aff64bf4cc527d6eb4ae3a37229e41d6f3bce1e456731d5dcf62e4cb700f8e4",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f1ed74dd52d37ba2615033f5a0390ba52ebf3e95312c7ec445d216286becd8d3",
+      "sample_id": "7b53ad9cd68438489152b0e2249bd1d3dddcbb186aef8893963479694fa636fd",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1846bfea8d98dfa943ec39522b30c73d9f98beb2fe1010e16b5ce5dee8d42e71",
+      "sample_id": "7b61484fe5bb4f37ff5eb282b03cfb5f4173dcf2fc7ee28ad72359451afce85b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_432a1613ac8ed0dbc7f433ff3ec1fcda149c04b38c800b4cdd373b4d4a99939b",
+      "sample_id": "81096e22d7c077734efee98b3c86c21b8fe9a2255ac6f11605ff9da7b622321b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_10c1be1fe78c9d3c8c347a4bcaa5f3647bba589c25cdcfc473cb559440009cda",
+      "sample_id": "835b6faa40741995b3b4a80dc80fdea0e21ad74a638608818b335a59989887f6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_14725dcef27237c9b8a2351ca0da697cd4899cf3cf0ba7271ad8804d51725f45",
+      "sample_id": "8456453ab3a1fa93c6801cf194bc3360229500ca357cf6e0542e1040c3815676",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e8803c338373c5d9b942306acfbb2888cdfbdd8219f90386f5f1ca17d035aa58",
+      "sample_id": "8470c99aa0bdecf7352abdd2e95bb37ccaa4fc49832eed7ff70743b2401bcd96",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_242cc93ccac1878b34963a17e3d084f90ca4b0423757bee0edd78f847a032608",
+      "sample_id": "84df96bf959d68250559c73919176b0bc7127f6bddddb9e112b25c14ea712e82",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_79023a825dc38e76e178cc9c152728acd404b202a961b579c47052ab9e0c6a13",
+      "sample_id": "8849d3f7b1ddd6651272a30b1fbb7a814f369806256554e3c2926fcfd0167662",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0a554f01b38e450b28244013977dd3de450d474e06ff782adb1dfde762b9d2ef",
+      "sample_id": "88c6101771ad7b99025ac790e9de84c610fd3085b432a8c1e914e6ba3eb33866",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_71e9d72247596a83c0909fe78f8cb49cedeec4b3a472352e3777b7a6746e6ab8",
+      "sample_id": "8d6fac1365c607730eb297698e30f9192a2e35f0bec6fc0b557108a52047ff8e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_68c0d621a4183c1a26143fca739c14205ac93e1fd2ee46c340a9b3172940a6a5",
+      "sample_id": "8dbf0b4d7831f8e05b7a4ee99b3040713a11dbc18c607a5d1ccd6f7d124f4e9b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_08e81dba3c12594dacdd4fb05c4dac10baf25453fbfe1abc3c9d9e8c2acf76c3",
+      "sample_id": "8e59b8b2b3c09775fa30bc1697d98dc0245c04be836425a4dccddaa2ccd566f5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d51aff00b725e946236ca4541190d70d66120113262bb9cae1a62558064a3ece",
+      "sample_id": "8ed65ed60dd544469d9211325c5419299b6905f9dd18e0f6cce0005f54ae0d34",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e556a4d38bd4f9b07f9f4d22b675969f5c9c28a32dfedf36072c6a0e532badc2",
+      "sample_id": "90c5ce146f7a3f9eaa6ebac4b8ea2e938cd899dbf5fcb961ead44cec5cd909ce",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c571fb8be5e8c02cb1c61773ec9bb4c2f2186ded77bc2caaecbe8bbd98dbccd9",
+      "sample_id": "910e3ef0be62093a8c3757651c112777d1f1baf422310ab175753f983ee08f7e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_27e9e484a3837fc884d645b553f75c5b93c1a60963688a1d9099b6d3abfd2a7f",
+      "sample_id": "91f252318709d536a713de11a2efcb5ad08ed1b12d22a1ae1b1fadd147039275",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d375577507ec5c51a776ad84f696dc38c7fdc0282c2457855ecb6529c5703a5f",
+      "sample_id": "9532209e4537f54accc2e59e36a25f6144c9b17a59a871645662907f45035302",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9469d86e0bb10e65fc4bf56e398e5a5d45313c8a1d260a061ed8825875025998",
+      "sample_id": "95efd151234f42f4181a3514e6dcaf539ba64b3690d24556f1a12d682637b191",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9ee620e3a136199827868e6c815359904b8c9a662192f70d93dfb2cd62a41c09",
+      "sample_id": "976c297867779c4cc45ce1a17bedf04bab8c456cccaeefdc308e4ca9f3fadb82",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_cb7fe1b31414454738e99268de4596077e1944db07d228048e09ab350d02b33b",
+      "sample_id": "97dc4186820713092b0cfe9a35d777dec7745e04e0be01aa441c1e131dc6c138",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c7713234c1d41e25f4e11275abea0c0bcd704d074d2c996f2eca2fa35fecb768",
+      "sample_id": "98610ba604cb701d65fc53dbe88b64ce9730281799268b7b9ceb21911b206c3a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9b7cf9dbad8a74c9f04c9a5899d6564b28fe704891df47754e12b3a5c10906bb",
+      "sample_id": "9983077bdc4e52267a3652fb621591d3db43f68b5cb4507dc43fbee9752f95d6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d8517fde6ff4029a6afcb8d511130c3a4821f021a5ad019a2e131776a2a7df58",
+      "sample_id": "9b8fde18f702baabcef6b8bc692b6eb5e151bd40a3a3a88e47c75ded68ad0080",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6500cfedbabee3c2d10de9c07d73f59b0d66c4476b7a158e17ec0f38e624ad3e",
+      "sample_id": "9e589b44e1f9b7c87936695b3865bd2e49438b125d334cff5f20d555375ad677",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6459085a7941cacc1fc06dd9bbf9a427c700117bceeeb5c48f75d75f3bb836c2",
+      "sample_id": "9eac83cff2cac71668716c880c2da36251e7d879333c14b6335fcfb184f947cb",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_be12c931cc9f849f4a8506f7d0a888332272a5cb83124e1d92b49aff01fe6333",
+      "sample_id": "9f2da08b0016952f5947a335d1809a1ec188a85c70d68270089818f2aa41c03a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b0f70b282aafc58df9012b23bd4d7673ff416c70f310a06b620bf29c1c7affc3",
+      "sample_id": "9f41d833d49994f3b9d3b7d6dd9ed12aa4b443ab3ab9d2e997c2fa357c7a195a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_af773b542a0ddc0af7fffd03f8d3ee3c95116694bcf840bef8bca1e18d701cc4",
+      "sample_id": "9f5252a8778902d35073722877175636f1774c327db66a952b8aaa090747be5c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_cf4575df46d2ed0d50161ba0249a6a455780d02dd8adfb0ab933ee4296e19691",
+      "sample_id": "9fcafd9929b1d50d3a5f02ed563517c6236f89a00dd4d47203a765f98226f3ad",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_14a0d7fe11cd06907d8fde2a5448b45a324972ef24ae8466c98ab9bb3f00e73c",
+      "sample_id": "a049f16b9ae53caf47c3707fa7a4fd0bd8ff1345e396225aa8e89cf5607f7b30",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_807f0a7cf5f4fb6faf3a364dc5fedbc5d6dd4badea2a78b607393fe22353d3d3",
+      "sample_id": "a0f4771d8134a9e603438870d06b49af77eba4fb43cce3cfc87b268ed57bf111",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_60373ec7cdf332a296444643f49bb19d0f29574efcdea81250ac4f28c9840127",
+      "sample_id": "a14977dcb006068c657d12af8467ccce9067183d7e4fcbe7b49d11e333ac9629",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_77fd4434361b81eff4dbfda08c55962e14976752bd4814c7f53069269eb2d988",
+      "sample_id": "a22d5ac94969909911fc9310aaeaeee5ccac46811954f8bba87635ac486c9f80",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3e309240446d468508850cc32cbb611138ccdb300199cfcfd2ba099792a3e421",
+      "sample_id": "a4e545ae0be85bc55319db5bf0dcfcc6dfaee601592061751cb371954331daa0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1edfd18122ef73595a2f3ee217c7f61dc0b1231e5b785da1c3cc27d38f168815",
+      "sample_id": "a53a20973462068229081e1140bd2d2344d4ee31f1c8b1ef4dddd2fd0d9b3e18",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_52875f0cc91bd0dfbd467043241af794a3f0a5a71b7fb843b29d38c32a58a52e",
+      "sample_id": "a5cd11ce06e698d38c098c0bd90031397df292201c77cfdf246f7dde28f7091b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_609382b314470ec42a51ab5e95c7ffccc5464df14ab8c65d3023ff680ff64de5",
+      "sample_id": "a7a439077e435598de5b959a12d718caf2469ffceb3acf3f28f6d591d18c3c09",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_92df9aea8d3b07d4715d6cd0f65fb6fdc9fae1d50bc68871c6c87650a44cd6c9",
+      "sample_id": "a9a3fafa4138b4d7ac80e92cc9066c916623574ad92e37f7cdff1d990112cd6b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5b76544da6af1b58f8a98a11c0a0ef39a195696032b5b1aa0257a5a1fcfa7b35",
+      "sample_id": "ab88f02c642adc2a074b1e64f3d2567b08af781d47cd1a05cf3ac90730185a52",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_5ab00cdd3fa2b83df5676eb0ed4daa257fd572d29a9d1610b661438bc8601502",
+      "sample_id": "abfcf726eeed3cc4d155bcc2d8ccf50b0d157b9cc5f8bda48a2ce2d00f0c5ddf",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_57aad71f3c3c840f500b8019325151ca3ee50d669249b7816e55ecdd020abc7f",
+      "sample_id": "ac8d97863a1fbd8e548e3d4495220652b0212d309afdadff7657b027ec256362",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a1bf744b2edaf5c6064f28c5d3d36103322a29e4a2df2059e674ed2b16f0f601",
+      "sample_id": "ae02353cab38b12580e82f4ef5a9a3adca6b19e79e7fbce1af733a05a2cb49a8",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_47bb6436350c1b32992e59501c93117ac95635e63286ee999cbdee25e3c9b952",
+      "sample_id": "af179a3daff4c4beb3d1ac49c672e4028ae3e36c73ba97c822410a1cd6670792",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9c98dc3ed30b1df1c5fc12457bed45e78de27b21376f7d6d7ce90d3fee7bf1b3",
+      "sample_id": "b02a3ec33cdaa0073a043963be033a248cdd7a5a9dbb92e8394c3a055346a704",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c42fdd14d29aef02253c9f916352f4f3ad3f64632b3c93064ef3b58b3095b22f",
+      "sample_id": "b068c4f36ab0f13c34fa5039c07606f4fc157fa2e07aedf4bc8e24f821758d9e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b6d7db872d72a41d16b14bb3a4433b032aab60b68e6ce2bd0f80702e649325d9",
+      "sample_id": "b2816053fe13212265050609fc9c4dca9c0bbf06a8e9ddea0a9082ea58e147af",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e4e6390158749fc9526b2a7395bb9c6a0e8f7122d6b00f70c70d433f3a8d776e",
+      "sample_id": "b32489503036303bc80360201eedf259fb9d60392bed2cc687924868256b907d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b97002cd4da4fc2f056028c43449b1280a61bfc55cf070766e3e4db4adcd62a1",
+      "sample_id": "b36e548b0ea5dfe00130af87b689ba41d8243ec048457cb922c79cbe448c94a8",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_415b2954e18e9935ce231d397233151ae03b3be4337a3ffaa4c0f45717d7882c",
+      "sample_id": "b4c10d261ba30fdec3768c28b9c0755538c569dbab6e7963c6ee0678b77915ec",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fd6159412da398c43e55203e252847be9d39b08c64d01bf5a926a38da2acba5e",
+      "sample_id": "b65b3a5d7161f010608664eacac938d02c5f28186536e42437b54ceab3d6bd07",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c114e39ba5d4b4c2ef7f91c806d63abe3b9eb26db5b4d7f73f3982ff83af5fcf",
+      "sample_id": "bb606ac86390b825b950d37d11cc7947ab6cbe82e63ea7e670a61f732a1cc2ae",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fa6e2f61ede5f2e03382ef22fa2370c02b2fdfd9e0fd60e0d0dcf9748c3ef670",
+      "sample_id": "bba87dc5891fbd2396f384356e74ee75f7666db27f45579af12e433ce40ea1b3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c9bc3e9f454744412a247d842374d7425a01bb1afb04725070d8894e0caf69b7",
+      "sample_id": "bd03043b770411c53bd953fddf44dfe788fc85e00551c1d3b1941575d776cfb2",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e8a58ce123fb9a93303d20f9d5556e0c010a3cb70dd4f406d7649f082ed83749",
+      "sample_id": "bd19491bec2375766b31cca56c18fa3f297498b5fc741f2ded6839ea1f809a3b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_384e02424bf671f6208607c8c4b474170dfefaf0637d7472a0ce5dd31ca8aa7d",
+      "sample_id": "bd3eeb523b265cab0607860acab064477bfb22d2b54950233a210a7cfe41ca4d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_609b8bb326908a47014f98e872886b4b032eb69658293219964fb10e5e7beb3b",
+      "sample_id": "bd7d319e7c8f3209f3af55fe902fc5a7654ee9e3dcd98c9917f3a4e1fca88571",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_700eba6c41dcd4e99854137444e80ec2fb446f99bac0788ee7a3e9d26ec64295",
+      "sample_id": "be2d2d8baa9a06ad19d9caf5ac405f81bdbb56bbfe699f78ac8a73534edec38b",
+      "split": "train"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_2acb21270c346c81d638903dc68592f81981c6287d73ca22d46beef1bc2fd7a4",
+      "sample_id": "be61a294c6579cc3b540e5a1aa0a0b6ee29cca8bc67a8ab1747d773480249edd",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_quality_contact_sheet"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1ddd0d2f740147c64d90fa6133bed1a04cf48f0a998b0a57176c970d10c1a507",
+      "sample_id": "bf18686e14acc5e66673a618bea5c2743c82069240ba78739c14ba1575a2c89e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f0b75fd12030dc3ba0ce353fc11e4cb050649456d61bf43390320908a969b2c2",
+      "sample_id": "bf5a31a3912929c0414418ad0a40b4529a8cd6dbe08df546f920de34ccda15fa",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9ec9f0d09b5e5112dc84c5d84ca05e48a8ad9f93bb94822f23bb39beef5d8466",
+      "sample_id": "bfc0662618f662a9f30d583af7c95a4edec0cf5b218ec7860e99d0c1d3fabf30",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e4830bd0dc9859d2bb8bf8e8f24988673baf369439a5bba765c417a9f8d8ac68",
+      "sample_id": "c0f7eb335c0b1dfdc785d2043eab7f4b07325830ea804119e505b4a7d9cdb437",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_65a0963d4030060bf1524d03b2fbaa0b6454531688bb4bb4c9469148e353c1cb",
+      "sample_id": "c5f8da1d68f6c0690eb21c18ede33ef5c0ab5ac86f5cb032e07b6103db2154c5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2acb21270c346c81d638903dc68592f81981c6287d73ca22d46beef1bc2fd7a4",
+      "sample_id": "c74d9be8e368d9359e5b47a46347c54f5d9dfe83bf47c6d451607407e3f93432",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ee97e263894e5ab09bb30a0e7efb718af2615be52042e513d65424ac3882b653",
+      "sample_id": "cb79187f95c62f25b89adf468b45de8f9b1261b13505e2202a082b39834f783a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0595c11dd9b24939934057f9fcfb537e21b0ee289eeb83e4d7e6e07346b4a0f0",
+      "sample_id": "ce303188e82c3bf741d6754a782827afaa2ebc407714d111f17e16623bc147db",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6345f46d73147227343a228cf5f9a9c7e6dbbe4b252d8e3f4b09aee7ab89ffbd",
+      "sample_id": "ce47d2d80cc58a021db0a4ee60bd171c193834041c2d3c545a1f92c0523ce510",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1846bfea8d98dfa943ec39522b30c73d9f98beb2fe1010e16b5ce5dee8d42e71",
+      "sample_id": "cf8c1e91c7a1e42460223db08b46cc0dfa5a6a3b8ac574903b2ddd1256b143c1",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_27a08c8b16c2f155363ec5bf2f42a118fa7c4db65a93b42e3cc7ca5b758dc2ad",
+      "sample_id": "d12241e873ec72530126a29431b333a7ed3633f4b77778fb47f20be3b4c0a97a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_98617890686f6f59c29b773bed8075be27fbc2f017eb89d10ca1770137a5b755",
+      "sample_id": "d1edca55b906566b68ff4ca5c7cfea2dd841d838a540a4daea4cf4ac138d47c3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e819824a428ab8e5e65939bba59910bad73d73a67fb5c4eae283ecd8db07070a",
+      "sample_id": "d310db871ddd089b3dd4c7f47a7b70a2a4fb043b61da4f364bd4cd23643838f2",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c2db09cbb7d2553f4bdd162fe2b4130f56d144a1aa2e37e549e72ff450000683",
+      "sample_id": "d35fb156d2d832c7c4b727f105e38e09cd4eef2f8d69aec9812490696fe83728",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_33c221e555e773d744fa14cc414b81b2d22c9d546ab2804daf2a1c49393cb7f0",
+      "sample_id": "d381df106391d13b8a74b5790822782d4570da9be4f0812692e9b4229da24305",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a05fc02adfd51bca3b6263cb4b8400e916e976611cc43d1203d25f51bf80f809",
+      "sample_id": "da2c8cf42f57ce421137cd1f7016b654c8b541ed8d1687c3064b441e1580eff0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c85555ca39335ebeb82dbed0e87b894f679da8fb00544fbeb3a07caf4a081a86",
+      "sample_id": "ddccd8a0aad3788e8b18017e8723b0586ef56a9f5f19a3961ed15436c5f91fc5",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7dd1900ea2cb85fe69ab1b8c0e037d781d0b7b71a91c75bf251cdc1b32c79efa",
+      "sample_id": "ded0992bf90c1296c8f63a327256d6c6d6c4126006dd0abf0a533d2f683c5cd4",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_11ec0c5a2f79f0b5edf0d88032cffbf3b83f4d2984665bf7a0f933e45b7d7a31",
+      "sample_id": "df34e25fd1fd4ceb3d392fdc5eb5215fce5bb3a3655168d824349cb6889123b1",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f8b32369f60aa3a5c7d11131d4ee9ef67c1f71ff654db58d9dea6487be4401aa",
+      "sample_id": "df3a1aa951907c965ae2207ed4142a4546bbb4fa6968978478134f1d3e0b3fb1",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_f634a668224fb06f15a8501046702d1c4939bb0d5ec85530c43495b3bf80e6f6",
+      "sample_id": "dfb67151fccfb970976111f4b9fcaec3e6146fc5cf550c10020cf1e3eaa1c404",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_fec70d4d5806f1ef03b4e735810717b61c87a6a735b1575ef97aacb413c58d2a",
+      "sample_id": "dfde939daea432a6ec815ff38a8602fcf5333480701871ad1e1e7f3fc652a891",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_57aad71f3c3c840f500b8019325151ca3ee50d669249b7816e55ecdd020abc7f",
+      "sample_id": "e1b161017dc381ef7aff040ce153b29767423aaa7b7e7b46d930a75caa7f9847",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7c2f19b108af19fd86eeaf513e3bb8fcc0cd8bc8ab32470aa4f84570b849b0d4",
+      "sample_id": "e3ff9fb749974281872ab1a53d93c3ed60f82b3bbdd7ddb190168a98d430d9a9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_30c584517b7712e51e0848c33e6b079c4252609009133cda1074617851994f92",
+      "sample_id": "e44961c28c59d70566814851ebb03328e7806d87f7a67f1b086dd4fce174be02",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9e444b24911af4c8b80314c54a8db913b712ecbedc44976045b947f81c53b651",
+      "sample_id": "e4893aaf4d56a497e56510a98afe2cfd8a25dd425a77e43b7e81477fdace6d0a",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_b247fa905cc5428169f6e20e97d9ef6c42d45082389e34fc8e1ab9ab7e577efa",
+      "sample_id": "e6966b45d56c6c5a0031eb875e7c25864df5e0476cef2551a73c4826cf02f87d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e31234e8bf51cb9e3e146b725d86355c6498489fe0220a9b896009040f6bb426",
+      "sample_id": "e74892e3a82be3aacadd267470712dd2e4e05f65151b04ed28595f78446d0621",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_67bad5c7521290dd780b4625b656ef2907d9f10424d6a38689b20b5f9c8c3ff2",
+      "sample_id": "e7d310d3ee06c8b344d7f650ed1fe59faa02353c1d04f36bc760c0949a559238",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_491076794534a19def985a87aefe4223fd39ab7f6c12f8c703da479e4cad16bb",
+      "sample_id": "e9364c9256555d4f9afc9d6cd46c0bee8b558ac5bf11f8b8e492e141300bebc6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_60507649e33eedc8cdd55b7a6210a7f9a04cc9d00e2688dfda5a45e7b3573495",
+      "sample_id": "e94aeb80cac3f2462f172a18dceb7abb53cafcd9ee147b62d9fd0364ca120a99",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_71ca22b0037b8ecbafc3c331ff6ecb05a38b70fdb3bfe9618fb3cafbb646ab2d",
+      "sample_id": "ea0c2ab159b8260319464fe4a3d4186f0ccf25e98e5c9492632335108e3612b3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ca6d96af7e54d2864903033e3602cc05950263ba0f7ab45508b9a4489620be0d",
+      "sample_id": "eb02ba35d3b864067adaba8aeb6ad2fe0bd1fbc500cb6ad1d1b35eef53abdfbb",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_034571647d7336aea01c030406304fcf34fcbfda3201ac88981b2dd1d548a6e7",
+      "sample_id": "ed1931b5a8a2b19d377e7af7168c556ecb2d508639a498c134a15912f02e2302",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "codebook_v0_2_examples",
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8802f3e76d265994a08e987d89f69444653bf94aee98323dc93a1fc2a714d951",
+      "sample_id": "ed986193af49bf0c8304d206cbdd26eab1224c3129caab1f791810fec90acfc0",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9a7ebe70709178366a9d6b2a1b5fda0d8d34436e7800155b2667c5d6cd996f75",
+      "sample_id": "f01746f888b1bf644ea62743acfc3bcaf88a0b78ce233d668b5fecadc14d1dd8",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_602dfbac39c1135a3f4559aa1e3f30656879a2b2fad33245f712ae41ea74e551",
+      "sample_id": "f09df1bf7cc018497032c73ffce1f1c54c0f3dcc10f7321d26e5d8ee3089d347",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_e1647f5d32bca6551dbb20a0fb4bd9f8557d12bb0d8f08a501ca6edd8c2889aa",
+      "sample_id": "f184830caf4853318e97ecadfa246e356ff0eb6ec6911ac3707c49797ae15c07",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_410e99b9db073ae6e8ab0a3c94e208cd5e83570f4d2063693d1659134a70013b",
+      "sample_id": "f1b92d0c72c116c314a8033d12f1f4ff12e34e9f57ac0c197aefccf67f539718",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3f2f52cdbec26934974f0cffca5a1ab29db5139de2a458b728bcb71bb799befb",
+      "sample_id": "f212d7303d17759ba6e930bce18ab6e497d102344a0c61d2facf47d9be6fc5f6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ee901c80b1f83fa31c57f24a18ac776e2709d189660f5bee0f11f4e6c0540aab",
+      "sample_id": "f28a77dacff9e58b42e8e4d432468cad88b77646af064c1116382f8eb1a370ef",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_acefc3da3f48d4560b922a47533ba9591ea3f95810293a1dbf70400d0c5465ad",
+      "sample_id": "f2ae92db847873e18b7f8ef3c3b7c84f710e86a68ad182ab24c97c04013a4f45",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3a0fbdd63c96955b26226e3d372ee7fe8e9a5413bc42169b7950da941c0146ee",
+      "sample_id": "f2d746429b1417806e04b34e6e652c33fd6c6dd75365a1deacfea51d63091e2c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0fb94c22eb566989ac4403323f793f8ed65c92ccfc9943790dc6d6749101f85f",
+      "sample_id": "f42ae3f99e2c4fd590d81f188883432a3d98b8e3c95d9ecd772aec866c6793ae",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9cadad5630c537b0197ffcaaeaff45dbd90d032a072473ff4b3acfaf53067f75",
+      "sample_id": "f44f45881f7ec136641a68b36208cba062886601f11879c80a831240063c51a9",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_41a41cbab8e146927f73a7197884e64fc36bc5d50c425f0a5079bfb5f0e24db6",
+      "sample_id": "f4a55a2a49e8291cfeb31ede87d604bc7bc0b68605190d3256c720a68c75c475",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_69168c4fdc089133320eade86e9e762e8857cb5c4459281b91db14ffcabf2b29",
+      "sample_id": "f4f30cdfa7691ece1e93adaaddd16df065e9daf273b63d3f33bbfa157c1b8441",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6409a067642ddbbb339f1186163cc47396d0b1fecdd6a1f0b087dcd9aa7dbb08",
+      "sample_id": "f5ea0f36340ecf30c9d8d9091bc18e0d9e59101527dd713cb65281354f2840a1",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2e4ec54109deede87c278b0116808aa7838834fb8f41cab2409470dfdc152271",
+      "sample_id": "f693111ea1ee1aa98efe75c474666612e37f430f2bf97ab0880b1b0d2f8fdb02",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0d561137e1216bacdfb29c889fc2dc3581f3422f85a3ff436926e40d59aa190e",
+      "sample_id": "f7452c19bfca1829fec1bb3438c71b00332c1d5e683c59baa8e592ee2ed8071e",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_13ecb037a557f901540e90bbb7e17c843ae5f9296a7002f16be125d33bda7d52",
+      "sample_id": "f7a55af2db860eeadb6fd8422f1a2485bc64502c82aa0d8b75edf2ab96a86061",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4f563d7d3c13b3f280d93eea9792e65a25e52216d871f4a4840d646819dfb06b",
+      "sample_id": "f7b817614bac64e599fa6084db37e721b35bc9c08c28c13ab4db79e5cedb14a3",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1b1ddd6265e99867e09d91da42714b4e59b1415ee76675978af6b50f5595d29f",
+      "sample_id": "f888ed30bef7e04cb4f809abb31a0300847d694421f1354236e2833741abaf78",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2a890bab6f727dfa585dec3780ea083792b8ed4219c4f03e9f45909ce44b24b4",
+      "sample_id": "f8bf5de923033888da498f5dfc56230fe9fc4c12b255689e7a24cb47b7f139ce",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_a8c50a951fcf3fe50ce8e6486b79ca8efdc6c8733818931d5b4ffffc232f3d35",
+      "sample_id": "fa3cb84cce81cd8233c442f83f07853c8443d1d675446b0055ecfb1fb11c9c8d",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_4ef966be25e96a1bfcd54729b49fd62f0bb1c9a16df04f76a0758ebe3d280650",
+      "sample_id": "fcc4bf2709a71ad7b51afee80e638de95b5b80242daa2e5eb9d23f338c5ac726",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "report_pilot_evidence",
+        "report_pilot_evidence:metric_probe"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_7fb2ecb38d9a1a229648eb01b2f6431dd906ea97d3bfc128c1e754943f4e3fd6",
+      "sample_id": "fd1624080b78e39a074416abc86a43228adfac98581ffe252f387830c80308f6",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_acdc4eb8029822e367bdac6fb9bd21eb0eff53a3399aa03ab22e837d46671651",
+      "sample_id": "fd65d030d70b201e117d98254c6308fadcd83a6a1cac12f319735a20f45ff0f7",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "train_v0_1_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_75511b39a97571b7a63e5988feefc4b7dabcaddfa55c08a503edffa3b8875aff",
+      "sample_id": "ff90594e4a959ac66d198f2a2e614969a30ccdc0dc27382cb588b9cacf45560c",
+      "split": "train"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_40b5eceabad563cfd96d3608ccd7bad5c42fcb8e1abcbb9f5d548aa931772e18",
+      "sample_id": "025fcb55f40e373b0f19caa09e3fa125aa9e4f3b1f3037da1e034c9dc0900817",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ab7af87890c6aca29e42bf1f22d9d5afa056a0b2a55863f4cb0b31c951fae21a",
+      "sample_id": "064e1aaa9843ba0ac9306fd561992cde471bbd083aebf6d937448b91e92c2b99",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_40f3c84708bd821a7d38edb66a7a2e8dbc37aff39fa42299bda91ac6108f5fb7",
+      "sample_id": "07b1ca820de78b962ba848a9efe6a7b3e32ac00a4c939baf871d6b849d517677",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_0c33267ef7d617a04eca85647a1d2bc7fa548a5d89b4a07a09c36b5773c61bee",
+      "sample_id": "094fc1c92a7ca21f7320ec3717b33900731c4a05a444e4c7711a0624b719aa57",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2bad97a1800d0cf453438e429494b454cc55dd4be0d1fe50031fef3654fbcb06",
+      "sample_id": "0995e7fee0d374d4d16e00e5f616bba8634f0218dd04976c22e3fd6076454925",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_1b29cb4745dfd3489bf170018e7918fdd57334fbcaf908f1678c43d81d4cf4c3",
+      "sample_id": "0b6eaa46471e1383a0322a57eb4becdf22ffe3e2520ff9d547d7fefccf9e2155",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9bff0eb99a88841688de72adf83cc65314823921219d6104180ead778289d04f",
+      "sample_id": "0d1c4487497dd5ec22136717eaf8139600070f4392820c86dc13126cdaa88bb2",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_136af21bcc81beb21fddfe15adacc077f66aef93ec00643d505550edca0376e2",
+      "sample_id": "0d8c5ecadd8b764d14bb05c058143df848de1bbb446c3f885f4fc5db47134cc5",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2605694b3ef9f251b429b3cddc5ef26bee58891e70ab65deeb1c02f048414e29",
+      "sample_id": "1444ad6413f7eb752593ff4491f834905894032377ec2db497899f317e9e8935",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_62bb4af1cbbf36211dc0db0b5b16acb7465d48936c0a95d177c423ae34e66a63",
+      "sample_id": "1606431d9eb215e82812a9be5ca7ab28d90bfea41862b63ae88b0ecf7884375f",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_cbb564e09b9686eb8fec07073b34953e219e183adf4c90128c12eae0c90f954b",
+      "sample_id": "1634232bffd9169573e77dc4339fadb3401a4af3f02b03180a43ea83ebaee145",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_6bc5c4ccc01deb2bffae62ca5556e506e73a23453f5a29d1f15723db9d5d2305",
+      "sample_id": "1867bf6223e8f8958788acd0efa59bf1abb02a6cf3bc992861849353c4ffb4e5",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "dev_v0_1_review",
+        "report_pilot_evidence",
+        "report_pilot_evidence:clip",
+        "report_pilot_evidence:qwen_pilot"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_66108b7000fc4949df85d6a32490c141eb910a8abd8ca91fec827651227850f5",
+      "sample_id": "1a8ebcca35f5ed526446bfadc621196c799699d806692434b4d92b8f0ed3db48",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_8df168398f527be6ca8253189b4642fb78d0bd8080343589e06cd989842b2f54",
+      "sample_id": "1c49d668e885f6bff8c6fdd5482d3193ae4293320f1ac44e335eb20070c4b2a0",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_c9799dee6f9747c5869299676d54774b7d35162913af573522fc28bb8e619bb3",
+      "sample_id": "1e6066ecebda3b8d1a8f8cdb323c2d560f5b42dd39f511b3dfea3232629c0a88",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_994c15f0db5ffb4dc19e6f72032ec9eff1aa387c15c54ef8ad37cc783afc8361",
+      "sample_id": "2fe0ceee4500e27db318f0f236dd7f81090ececed4adc6e5ba16a1d4ca06faa0",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_77fd4434361b81eff4dbfda08c55962e14976752bd4814c7f53069269eb2d988",
+      "sample_id": "334756447099198b359753033a20e9f129e8454c5db7ed1eebdf989fb86334e1",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_bd901f0a4f333b47145f8673bee305f64675252917b282facd6a0c3595635b60",
+      "sample_id": "346fffb59dfe75dadb7879754e1fb2355d336db82a3954cf3a4ffc9c4e4f3c67",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_26f560c63ba85080f93946435a72297735414d345166b6ab193236d16b2457d5",
+      "sample_id": "373eb870a68404a3277a420c420acd717aba511ec2a09e237dd7d6f4699525fc",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ae472ad5726d6b8198e0c9ba7552000d4e478bec96730a362904a67a61dda4c4",
+      "sample_id": "565c6c542c5ff6b965ec2c0ec5efc03481d55c8f29ce060d2bb94c58cfab0a55",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_10c1be1fe78c9d3c8c347a4bcaa5f3647bba589c25cdcfc473cb559440009cda",
+      "sample_id": "58f1e92e11e351a2ae2cbf980c3bd95c0d598dceb170e2dce11e0175e0c7c5dc",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [],
+      "excluded_via_group_propagation": true,
+      "group": "grp_c9799dee6f9747c5869299676d54774b7d35162913af573522fc28bb8e619bb3",
+      "sample_id": "7e8e9dc646135d04976f5905240ad67e537d64884a076a949f1a8f560d75e24e",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_3c8962b6e41afaca63de29a3c45a6a7b40702f3dd649e391c8441d74dd709c12",
+      "sample_id": "8acba2c6b8dc632ce72a9c10d630404b8b85068f1f67a46799dc3b9a39497feb",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2e4ec54109deede87c278b0116808aa7838834fb8f41cab2409470dfdc152271",
+      "sample_id": "9955fa8ca43341b46b2ba101ad30a6dd66f6ac36411e909ac033d48bd308eb5a",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_71ca22b0037b8ecbafc3c331ff6ecb05a38b70fdb3bfe9618fb3cafbb646ab2d",
+      "sample_id": "a3bbd44640594a026ffcf046db867c3b4f579f5d4d442b2310828414101a3a05",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_9a7ebe70709178366a9d6b2a1b5fda0d8d34436e7800155b2667c5d6cd996f75",
+      "sample_id": "aee683e79a0bdbf31d30eb0e9b80ad2ef18efb8af63724b07777e4adc9a02e59",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_52875f0cc91bd0dfbd467043241af794a3f0a5a71b7fb843b29d38c32a58a52e",
+      "sample_id": "b655e90e1af1bdc35ea33d882590a43890c876c7505cbf03a6e653b76f502408",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_2402fcb5c78756273d46e1ba91e52b2dc314ba4e82e7a2ffef239cae0730c269",
+      "sample_id": "cd8dd13391a6170d4ec3bcd06499b6038cb0684e02d8f2f6678d8d97e50bca62",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cross_split_phash_review"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_122bcadcb78507e8e044bf295f85d251ec055574de14a4c78443e84a1dab9bb2",
+      "sample_id": "e2ffe26d723cfbff14a575b00269024c9f4788cc59d1f26b392df6120e52f473",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_d2be6a4e8b0011713c61a342a3280f5df5141f69ec97dfbe719c17c3365aa586",
+      "sample_id": "ea7833e028d491729d3f9404f21b9eb48c18ded901a75904ed037fd71e30cf42",
+      "split": "dev"
+    },
+    {
+      "direct_sources": [
+        "cluster_contact_sheets"
+      ],
+      "excluded_via_group_propagation": false,
+      "group": "grp_ee69bc83fa0d14a556e4c82bdb72884e97ccb5287f175bd43091ee93e265f35a",
+      "sample_id": "ecc29b8ee7b48bddd2b8ebb0f81f394133979fa8eb4d723bf8c782d5548d93ac",
+      "split": "dev"
+    }
+  ],
+  "schema_version": 1,
+  "unlogged_exposure_note": "Covers verifiable repository-recorded exposure sources plus any explicit --extra-exposure-csv files. Unverifiable unlogged historical exposure is documented outside this manifest."
+}

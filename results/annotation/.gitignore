@@ -1,2 +1,9 @@
 *
 !.gitignore
+!sampling_v0.2/
+sampling_v0.2/*
+!sampling_v0.2/pilot_round_1.jsonl
+!sampling_v0.2/pilot_round_2.jsonl
+!sampling_v0.2/audit.jsonl
+!sampling_v0.2/exclusion_provenance.json
+!sampling_v0.2/freeze_metadata.json

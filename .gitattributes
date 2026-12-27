@@ -1,0 +1,3 @@
+# Frozen sampling artifacts are byte-verified; never normalize their line endings.
+results/annotation/sampling_v0.2/*.json -text
+results/annotation/sampling_v0.2/*.jsonl -text
