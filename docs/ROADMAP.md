@@ -1,5 +1,7 @@
 # Research roadmap
 
+**Phase 2 execution note, 2027-01-02.** The [provisional Neon run](plans/active/2027-01-02-dev-pair.md) began before qualification by [explicit decision](DECISIONS.md). The formal exit criteria below remain open. Use the paired Dev comparison for exploratory review only. Keep machine labels hidden from ongoing human annotators.
+
 The public zero-shot benchmark in the [README](../README.md) is the historical starting point. The stages below follow the [research report §14](../output/pdf/MMCultureQA_Task2_English_Research_Report.pdf). Its paired baseline is a separate experiment on a Train validation slice. See [STATUS](STATUS.md) for observed progress.
 
 | Phase | Depends on | Deliverable | Exit criterion |

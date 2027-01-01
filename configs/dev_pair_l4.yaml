@@ -1,0 +1,50 @@
+# Dev-only paired L4 BF16 NF4 128-token evaluation configuration.
+# Model revisions, families, parameter counts, and quantization precision are pinned
+# from configs/t4.yaml (Qwen/Qwen3-VL-4B-Instruct) and configs/l4.yaml (Qwen/Qwen3.6-27B).
+# Both models run on Colab L4 with native BF16 compute, NF4 4-bit quantization,
+# greedy decoding, seed 42, and max_new_tokens 128 on the Dev split only.
+# Workflow: ONLY smoke (20) then automatically full-dev (1000), reusing the 20
+# successful smoke checkpoints (980 new calls). Stop before full-dev if smoke fails.
+split: dev
+gpu: L4
+compute_dtype: bf16
+precision: nf4
+max_new_tokens: 128
+seed: 42
+sampling: greedy
+prompt_sha256: 20f0848494c73dfed871c89aff360da94d1d60136824254b51065281e8354c0e
+stages:
+  smoke: 20
+  full-dev: 1000
+dataset:
+  id: QCRI/MMCQA-SemEval27
+  revision: 41c0b5b285778c1bbefceb14bacae683fcacfe9b
+  dev_parquet_sha256: 767f7e732d9174e236fd8f978db8033615b92c8326ec5c05d7c42c212ea00f43
+  dev_ids_lf_sha256: 29c173f540fb770d5d085411651333c0000bd5a1325ee08abc78364233d2d92a
+  dev_row_count: 1000
+scorer:
+  official_revision: 7ec66a47acb82195a288525560c4acb26cb8b7ba
+  hub_model: jhu-clsp/mmBERT-base
+  hub_revision: c5955035435e2bf121cde7f3c8863ef52ff35d82
+neon:
+  model: gemini-4-neon-high
+  protocol_fingerprint: 106c3938f38712aaf79fffa2ca683321bf4c04c10776bf9dfffe761702ae150c
+models:
+  - id: Qwen/Qwen3-VL-4B-Instruct
+    slug: Qwen3-VL-4B-Instruct
+    source_config: configs/t4.yaml
+    revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+    family: qwen
+    parameter_billions: 4.438
+    precision: nf4
+    dtype: bf16
+    gpu: L4
+  - id: Qwen/Qwen3.6-27B
+    slug: Qwen3.6-27B
+    source_config: configs/l4.yaml
+    revision: 1cda14dd71a3f47115850eb790f416f165da1cb5
+    family: qwen_hybrid
+    parameter_billions: 27.781
+    precision: nf4
+    dtype: bf16
+    gpu: L4

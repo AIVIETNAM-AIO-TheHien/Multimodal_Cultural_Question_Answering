@@ -13,6 +13,10 @@ For competition work, inspect the diff in any sibling organizer checkout before 
 
 Update this entry point when session workflow, project routing or document ownership changes.
 
+### Handoff for delegated research
+
+The lead owns the repository handoff even when a worker can write only to an external run directory. Before dispatch, name the document owner and check [active plans](docs/plans/active/). Before reporting a milestone, check the actual diff and update [STATUS](docs/STATUS.md) with dated evidence, counts, unresolved gates and the next check. Record approved decisions or deviations in [DECISIONS](docs/DECISIONS.md) and link the affected [ROADMAP](docs/ROADMAP.md) stage. Keep provisional runs separate from accepted evidence. If repository writes are out of scope, report the pending documentation explicitly. Never copy private labels, questions or credentials into the handoff.
+
 ## Non-negotiable constraints
 
 - Never fabricate data, citations, or results.

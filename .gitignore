@@ -4,3 +4,8 @@ mmcqa
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Local Dev pair inputs, checkpoints, review material and Colab bundle
+/results/dev_pair/
+/results/dev_pair_l4_128/
+/mmqa_dev_pair_source.zip
