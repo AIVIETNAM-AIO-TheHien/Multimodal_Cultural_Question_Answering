@@ -1142,6 +1142,135 @@ def test_partial_smoke_retry_then_crash_blocks_full_on_first_resume(tmp_path, mo
     assert resume2["models"][0]["stages"]["full-dev"]["new_calls_this_run"] == 5
 
 
+def test_repeated_interruption_before_summary_and_before_ack_still_blocks_full(tmp_path, monkeypatch):
+    """Regression (d4cdc5f): repeated crashes before summary_smoke write AND before telemetry ack keep blocking full."""
+    import src.dev_pair_runner as runner_mod
+    import src.dev_pair_worker as worker_mod
+
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    parquet, fsha, isha = _make_synthetic_dev_dataset(data_root, count=26, layout="repo")
+    projected, _ = project_inference_rows(
+        parquet,
+        data_root,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=26,
+    )
+    smoke_ids = [r["id"] for r in order_dev_samples(projected)[:20]]
+    item_20_id = smoke_ids[19]
+
+    call_log: list[dict] = []
+    backend = _make_fake_backend(
+        call_log=call_log,
+        fail_plan={("Qwen/Qwen3-VL-4B-Instruct", item_20_id): [RuntimeError("item 20 transient fail")]},
+    )
+
+    real_worker_atomic = worker_mod.atomic_json
+    real_runner_atomic = runner_mod.atomic_json
+    real_append = worker_mod.append_record
+    tel_path = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "telemetry_smoke.json"
+    summary_smoke_path = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "summary_smoke.json"
+
+    class _HardCrash(BaseException):
+        pass
+
+    state = {"mode": "crash_after_item20_append", "worker_crashed": False}
+
+    def hooked_append(stream, record):
+        real_append(stream, record)
+        if state["mode"] == "crash_after_item20_append" and record.get("status") == "ok" and record["id"] == item_20_id:
+            state["worker_crashed"] = True
+            raise _HardCrash("Crash 1: right after retried item 20 append")
+
+    def hooked_worker_atomic(path: Path, data):
+        if state["worker_crashed"] and path.name == "telemetry_smoke.json":
+            return
+        return real_worker_atomic(path, data)
+
+    def hooked_runner_atomic(path: Path, data):
+        if state["mode"] == "crash_before_summary_smoke" and path.name == "summary_smoke.json":
+            raise _HardCrash("Crash 2: runner killed after terminal telemetry before summary_smoke write")
+        if state["mode"] == "crash_before_telemetry_ack" and path.name == "telemetry_smoke.json":
+            raise _HardCrash("Crash 3: runner killed after summary_smoke write before telemetry ack")
+        return real_runner_atomic(path, data)
+
+    monkeypatch.setattr(worker_mod, "append_record", hooked_append)
+    monkeypatch.setattr(worker_mod, "atomic_json", hooked_worker_atomic)
+    monkeypatch.setattr(runner_mod, "atomic_json", hooked_runner_atomic)
+
+    def exec_run(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        try:
+            ev = run_worker_request(req, runtime_backend=backend)
+            return 0 if ev["status"] == "complete" else 1
+        except _HardCrash:
+            return 137
+
+    def invoke_pair():
+        return run_dev_pair(
+            data_root=data_root,
+            output_dir=out_dir,
+            mode="smoke_then_full",
+            models=["Qwen/Qwen3-VL-4B-Instruct"],
+            require_opt_in=True,
+            allow_live_run=True,
+            max_sample_retries=1,
+            worker_executor=exec_run,
+            expected_parquet_sha256=fsha,
+            expected_ids_lf_sha256=isha,
+            expected_row_count=26,
+            smoke_count_override=20,
+        )
+
+    # Crash 1: item 20 fails attempt 1, succeeds on retry, SIGKILL before terminal telemetry.
+    r1 = invoke_pair()
+    assert r1["status"] == "failed"
+    t1 = json.loads(tel_path.read_text(encoding="utf-8"))
+    assert t1["status"] == "in_progress" and t1["unacknowledged_smoke_error"] is True
+
+    # Crash 2: worker writes terminal telemetry (status=complete, unacknowledged_smoke_error=True),
+    # then runner crashes BEFORE writing summary_smoke.json!
+    calls_after_r1 = len(call_log)
+    state.update(mode="crash_before_summary_smoke", worker_crashed=False)
+    with pytest.raises(_HardCrash, match="Crash 2"):
+        invoke_pair()
+    assert len(call_log) == calls_after_r1  # 0 new calls
+    t2 = json.loads(tel_path.read_text(encoding="utf-8"))
+    assert t2["status"] == "complete" and t2["unacknowledged_smoke_error"] is True
+    assert not (out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "summary_full-dev.json").exists() or (
+        json.loads((out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "summary_full-dev.json").read_text(encoding="utf-8"))["status"]
+        == "blocked_by_smoke_failure"
+    )
+
+    # Crash 3: repeated restart after Crash 2 writes summary_smoke.json (smoke_recovered_requires_review),
+    # then crashes BEFORE acknowledging telemetry_smoke.json!
+    state["mode"] = "crash_before_telemetry_ack"
+    with pytest.raises(_HardCrash, match="Crash 3"):
+        invoke_pair()
+    assert len(call_log) == calls_after_r1  # 0 new calls
+    assert json.loads(summary_smoke_path.read_text(encoding="utf-8"))["status"] == "smoke_recovered_requires_review"
+    assert json.loads(tel_path.read_text(encoding="utf-8"))["unacknowledged_smoke_error"] is True
+
+    # Restart 4 (normal): because ack had not completed yet, MUST STILL BLOCK full-dev, then ack telemetry!
+    state["mode"] = "normal"
+    r4 = invoke_pair()
+    assert len(call_log) == calls_after_r1  # 0 new calls
+    assert r4["status"] == "failed"
+    assert r4["models"][0]["stages"]["smoke"]["status"] == "smoke_recovered_requires_review"
+    assert r4["models"][0]["stages"]["full-dev"]["status"] == "blocked_by_smoke_failure"
+    t4 = json.loads(tel_path.read_text(encoding="utf-8"))
+    assert t4["unacknowledged_smoke_error"] is False
+    assert t4.get("smoke_error_acknowledged_utc")
+
+    # Restart 5 (clean manual restart after recorded failed summary + ack): 0 smoke calls, 6 full-dev calls -> complete!
+    r5 = invoke_pair()
+    assert r5["status"] == "complete"
+    assert r5["models"][0]["stages"]["smoke"]["new_calls_this_run"] == 0
+    assert r5["models"][0]["stages"]["full-dev"]["reused_checkpoint_count"] == 20
+    assert r5["models"][0]["stages"]["full-dev"]["new_calls_this_run"] == 6
+
+
 def test_zero_remaining_resume_fails_closed_without_bound_l4_telemetry_never_fabricates_gpu(tmp_path):
     """If stage telemetry is missing, manifest-mismatched, or lacks observed L4, zero-remaining resume fails closed."""
     data_root = tmp_path / "data"

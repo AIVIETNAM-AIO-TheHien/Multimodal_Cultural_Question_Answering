@@ -490,7 +490,8 @@ def run_dev_pair(
 
                     if stage == "smoke":
                         had_any_smoke_error = bool(
-                            telemetry.get("had_smoke_error_this_run", False)
+                            telemetry.get("unacknowledged_smoke_error", False)
+                            or telemetry.get("had_smoke_error_this_run", False)
                             or telemetry.get("smoke_error_events", 0) > 0
                             or telemetry.get("retry_attempts_this_run", 0) > 0
                             or telemetry.get("failed_ids")
@@ -537,6 +538,23 @@ def run_dev_pair(
                             )
 
                     atomic_json(model_dir / f"summary_{stage}.json", stage_summary)
+                    if (
+                        stage == "smoke"
+                        and not stage_ok
+                        and telemetry_path.exists()
+                        and telemetry.get("status") != "in_progress"
+                        and telemetry.get("unacknowledged_smoke_error")
+                    ):
+                        # Acknowledge outstanding smoke error ONLY AFTER blocked/failed summary_smoke.json
+                        # is atomically committed on disk.
+                        atomic_json(
+                            telemetry_path,
+                            {
+                                **telemetry,
+                                "unacknowledged_smoke_error": False,
+                                "smoke_error_acknowledged_utc": _utc_now(),
+                            },
+                        )
                     stage_outcomes[stage] = stage_summary
 
             model_complete = all(

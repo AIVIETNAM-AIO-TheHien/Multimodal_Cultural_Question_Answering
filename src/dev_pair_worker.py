@@ -350,18 +350,23 @@ def run_worker_request(
         stage=stage,
         model_manifest=model_manifest,
     )
-    # If an interrupted in_progress smoke run durably recorded smoke error(s) before crashing
-    # prior to terminal telemetry, carry that unreported smoke error forward so the first resume
-    # surfaces it and blocks automatic promotion to full-dev.
+    # Carry forward any unacknowledged smoke error across restarts until the runner has
+    # durably written the blocked/failed summary_smoke.json and acknowledged telemetry.
     prior_was_interrupted_smoke = (
         stage == "smoke" and prior_telemetry.get("status") == "in_progress"
     )
-    prior_unreported_smoke_error = prior_was_interrupted_smoke and bool(
-        prior_telemetry.get("had_smoke_error_this_run")
-        or prior_telemetry.get("smoke_error_events", 0) > 0
-        or prior_telemetry.get("retry_attempts_this_run", 0) > 0
-        or prior_telemetry.get("failures")
-        or prior_telemetry.get("failed_ids")
+    prior_unreported_smoke_error = (stage == "smoke") and (
+        bool(prior_telemetry.get("unacknowledged_smoke_error", False))
+        or (
+            prior_was_interrupted_smoke
+            and bool(
+                prior_telemetry.get("had_smoke_error_this_run")
+                or prior_telemetry.get("smoke_error_events", 0) > 0
+                or prior_telemetry.get("retry_attempts_this_run", 0) > 0
+                or prior_telemetry.get("failures")
+                or prior_telemetry.get("failed_ids")
+            )
+        )
     )
     carried_smoke_error_events = (
         max(1, int(prior_telemetry.get("smoke_error_events", 0)))
@@ -399,6 +404,7 @@ def run_worker_request(
         "retry_attempts_this_run": carried_retry_attempts,
         "smoke_error_events": carried_smoke_error_events,
         "had_smoke_error_this_run": prior_unreported_smoke_error,
+        "unacknowledged_smoke_error": prior_unreported_smoke_error,
         "blank_failed_ids": [],
         "failed_ids": [],
         "failures": [],
@@ -564,6 +570,7 @@ def run_worker_request(
                         evidence["retry_attempts_this_run"] += 1
                         if stage == "smoke":
                             evidence["had_smoke_error_this_run"] = True
+                            evidence["unacknowledged_smoke_error"] = True
                             evidence["status"] = "in_progress"
                             evidence["updated_utc"] = _utc_now()
                             atomic_json(telemetry_path, evidence)
@@ -644,6 +651,7 @@ def run_worker_request(
                         if stage == "smoke":
                             evidence["smoke_error_events"] += 1
                             evidence["had_smoke_error_this_run"] = True
+                            evidence["unacknowledged_smoke_error"] = True
                         _append_error_journal(
                             errors_path,
                             {
@@ -695,6 +703,7 @@ def run_worker_request(
                         if stage == "smoke":
                             evidence["smoke_error_events"] += 1
                             evidence["had_smoke_error_this_run"] = True
+                            evidence["unacknowledged_smoke_error"] = True
                         _append_error_journal(
                             errors_path,
                             {
@@ -827,12 +836,15 @@ def run_worker_request(
         )
         if stage == "smoke":
             evidence["had_smoke_error_this_run"] = bool(
-                evidence["smoke_error_events"] > 0
+                evidence["unacknowledged_smoke_error"]
+                or evidence["smoke_error_events"] > 0
                 or evidence["retry_attempts_this_run"] > 0
                 or evidence["failed_ids"]
                 or evidence["failures"]
                 or evidence["status"] != "complete"
             )
+            if evidence["had_smoke_error_this_run"]:
+                evidence["unacknowledged_smoke_error"] = True
         evidence.update(_summarize_latencies(selected_records))
         evidence["updated_utc"] = _utc_now()
         del model, processor

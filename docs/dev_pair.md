@@ -37,16 +37,16 @@ This runbook documents the offline-tested **Dev-only** paired evaluation pipelin
 From the repository root, reproduce the input lock without running a model. Compare the digests against the [dated plan](plans/active/2027-01-02-dev-pair.md).
 
 ```powershell
-python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/final-manifest.json
+python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/release-manifest.json
 ```
 
 From the repository root, build a verified code-only bundle (excludes `data/`, `results/`, checkpoints, credentials, and `.git/`):
 
 ```powershell
-python -m src.dev_pair_runner package-zip --output results/dev_pair/final/mmqa_dev_pair_source.zip
+python -m src.dev_pair_runner package-zip --output results/dev_pair/release/mmqa_dev_pair_source.zip
 ```
 
-After approval, upload `results/dev_pair/final/mmqa_dev_pair_source.zip` to Google Drive at `/MyDrive/MMCultureQA_DevPair/mmqa_dev_pair_source.zip` and open `notebooks/06_dev_pair_L4.ipynb` in Colab with an **L4 GPU** runtime. Keep each stage's telemetry alongside its journal. A completed journal needs the bound device metadata to export without regenerating answers. If a smoke retry was interrupted, the first restart reports the error and holds promotion. Check the journal before restarting again.
+After approval, upload `results/dev_pair/release/mmqa_dev_pair_source.zip` to Google Drive at `/MyDrive/MMCultureQA_DevPair/mmqa_dev_pair_source.zip` and open `notebooks/06_dev_pair_L4.ipynb` in Colab with an **L4 GPU** runtime. Keep each stage's telemetry alongside its journal. A completed journal needs the bound device metadata to export without regenerating answers. An interrupted smoke retry blocks promotion until the runner records a failed or blocked summary. Check the journal before restarting again.
 
 ---
 
