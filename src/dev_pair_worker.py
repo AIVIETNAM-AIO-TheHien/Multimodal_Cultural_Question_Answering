@@ -130,6 +130,43 @@ def _append_error_journal(path: Path, record: Mapping[str, Any]) -> None:
         append_record(stream, dict(record))
 
 
+def _load_and_verify_stage_telemetry(
+    telemetry_path: Path,
+    *,
+    stage: str,
+    model_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Load existing stage telemetry and enforce exact manifest + L4 GPU binding."""
+    if not telemetry_path.exists():
+        return {}
+    prior = strict_json_loads(telemetry_path.read_text(encoding="utf-8"))
+    if not isinstance(prior, dict):
+        raise ManifestDriftError(f"{telemetry_path}: stage telemetry must be a JSON object")
+    spec = model_manifest["model"]
+    expected_bindings = {
+        "schema_version": "dev_pair_telemetry_v1",
+        "split": DEV_PAIR_SPLIT,
+        "stage": stage,
+        "model_id": spec["id"],
+        "model_revision": spec["revision"],
+        "pair_manifest_sha256": model_manifest["pair_manifest_sha256"],
+        "model_manifest_sha256": model_manifest["model_manifest_sha256"],
+        "config_sha256": model_manifest["config_sha256"],
+        "prompt_sha256": model_manifest["prompt_sha256"],
+        "source_code_sha256": model_manifest["source_code_sha256"],
+        "decoding": model_manifest["decoding"],
+    }
+    for key, expected in expected_bindings.items():
+        if prior.get(key) != expected:
+            raise ManifestDriftError(
+                f"{telemetry_path}: stage telemetry drift on {key!r} "
+                f"(found={prior.get(key)!r}, expected={expected!r})"
+            )
+    if prior.get("gpu_device_name") is not None:
+        assert_l4_gpu_name(str(prior["gpu_device_name"]))
+    return prior
+
+
 def _summarize_latencies(records: list[dict[str, Any]]) -> dict[str, Any]:
     if not records:
         return {"avg_latency_ms": None, "p95_latency_ms": None}
@@ -294,10 +331,10 @@ def run_worker_request(
     if max_sample_retries < 0:
         raise ValueError("max_sample_retries must be >= 0")
 
-    prior_telemetry = (
-        strict_json_loads(telemetry_path.read_text(encoding="utf-8"))
-        if telemetry_path.exists()
-        else {}
+    prior_telemetry = _load_and_verify_stage_telemetry(
+        telemetry_path,
+        stage=stage,
+        model_manifest=model_manifest,
     )
     evidence: dict[str, Any] = {
         "schema_version": "dev_pair_telemetry_v1",
@@ -365,6 +402,16 @@ def run_worker_request(
         )
 
     if not remaining:
+        # Never fabricate observed GPU provenance when resuming with zero remaining calls:
+        # require manifest-bound stage telemetry carrying a validated observed L4 device.
+        if not prior_telemetry:
+            raise ManifestDriftError(
+                f"{telemetry_path}: missing manifest-bound stage telemetry with observed L4 GPU "
+                "for zero-remaining resume"
+            )
+        evidence["gpu_device_name"] = assert_l4_gpu_name(
+            str(evidence.get("gpu_device_name") or "")
+        )
         selected_records = [known[sid] for sid in target_ids]
         nonempty = sum(1 for r in selected_records if r["answer"].strip())
         evidence.update(
@@ -395,13 +442,18 @@ def run_worker_request(
 
     try:
         gpu_meta = backend["ensure_single_gpu"]()
-        if isinstance(gpu_meta, Mapping):
-            gpu_name = assert_l4_gpu_name(str(gpu_meta.get("gpu_device_name", "")))
-            evidence["gpu_device_name"] = gpu_name
-            if gpu_meta.get("gpu_total_gib") is not None:
-                evidence["gpu_total_gib"] = float(gpu_meta["gpu_total_gib"])
-        elif runtime_backend is None:
-            raise ManifestDriftError("GPU verification did not return L4 device metadata")
+        if not isinstance(gpu_meta, Mapping):
+            raise ManifestDriftError("GPU verification did not return observed L4 device metadata")
+        gpu_name = assert_l4_gpu_name(str(gpu_meta.get("gpu_device_name", "")))
+        evidence["gpu_device_name"] = gpu_name
+        if gpu_meta.get("gpu_total_gib") is not None:
+            evidence["gpu_total_gib"] = float(gpu_meta["gpu_total_gib"])
+
+        # Atomically persist manifest-bound validated L4 provenance BEFORE model load and BEFORE
+        # the first prediction append so a hard crash after the final append still resumes cleanly.
+        evidence["status"] = "in_progress"
+        evidence["updated_utc"] = _utc_now()
+        atomic_json(telemetry_path, evidence)
 
         backend["set_seed"](DEV_PAIR_SEED)
         backend["reset_peak"]()
@@ -428,6 +480,8 @@ def run_worker_request(
         evidence["peak_reserved_gib"] = round(
             max(load_res, evidence["peak_reserved_gib"]), 4
         )
+        evidence["updated_utc"] = _utc_now()
+        atomic_json(telemetry_path, evidence)
         print(
             f"{spec['id']} [{stage}]: loaded in {load_seconds:.1f}s; generating {len(remaining)} samples",
             flush=True,

@@ -747,6 +747,218 @@ def test_resume_after_failed_checkpoint_state_write_no_duplicate_generation(tmp_
     assert res["models"][0]["stages"]["smoke"]["status"] == "smoke_recovered_requires_review"
 
 
+def test_interruption_after_final_append_resumes_zero_calls_and_valid_export(tmp_path, monkeypatch):
+    """Regression (bbf9bb567): hard crash after final prediction append before final telemetry write.
+
+    Observed L4 provenance is atomically persisted in telemetry_<stage>.json BEFORE the first
+    prediction for both smoke and full-dev, so resuming after an abrupt interruption at the
+    final append makes 0 new calls and produces valid exports with observed L4 provenance.
+    """
+    import src.dev_pair_worker as worker_mod
+
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    _, fsha, isha = _make_synthetic_dev_dataset(data_root, count=12, layout="repo")
+
+    call_log: list[dict] = []
+    backend = _make_fake_backend(call_log=call_log, gpu_device_name="NVIDIA L4", gpu_total_gib=22.5)
+    real_atomic_json = worker_mod.atomic_json
+    real_append_record = worker_mod.append_record
+
+    class _SimulatedHardCrash(BaseException):
+        """Simulates SIGKILL/disconnect immediately after final predictions.jsonl append."""
+
+    crash_state = {"armed_stage": "smoke", "appends_in_stage": 0, "crash_at_append": 4, "crashed": False}
+
+    def crashing_append(stream, record):
+        real_append_record(stream, record)
+        if crash_state["armed_stage"] is not None:
+            crash_state["appends_in_stage"] += 1
+            if crash_state["appends_in_stage"] == crash_state["crash_at_append"]:
+                crash_state["crashed"] = True
+                # Verify manifest-bound observed L4 telemetry was ALREADY persisted before this append!
+                tel_path = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / f"telemetry_{crash_state['armed_stage']}.json"
+                assert tel_path.is_file()
+                tel = json.loads(tel_path.read_text(encoding="utf-8"))
+                assert tel["status"] == "in_progress"
+                assert tel["gpu_device_name"] == "NVIDIA L4"
+                raise _SimulatedHardCrash("Simulated SIGKILL immediately after final append")
+
+    def skip_final_telemetry_on_crash(path: Path, data):
+        if crash_state["crashed"] and path.name.startswith("telemetry_"):
+            return
+        return real_atomic_json(path, data)
+
+    monkeypatch.setattr(worker_mod, "append_record", crashing_append)
+    monkeypatch.setattr(worker_mod, "atomic_json", skip_final_telemetry_on_crash)
+
+    def executor_catching_hard_crash(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        try:
+            ev = run_worker_request(req, runtime_backend=backend)
+            return 0 if ev["status"] == "complete" else 1
+        except _SimulatedHardCrash:
+            # Emulate SIGKILL exiting worker non-zero without running finally telemetry write.
+            return 137
+
+    # 1. Crash immediately after final (4th) smoke prediction append.
+    first_smoke = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        worker_executor=executor_catching_hard_crash,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=12,
+        smoke_count_override=4,
+    )
+    assert first_smoke["status"] == "failed"
+    assert len(call_log) == 4
+    assert first_smoke["models"][0]["stages"]["smoke"]["status"] == "in_progress"
+    assert first_smoke["models"][0]["stages"]["full-dev"]["status"] == "blocked_by_smoke_failure"
+
+    # 2. Resume after smoke hard crash, and arm a SECOND hard crash right after final (8th new) full-dev append!
+    crash_state.update(armed_stage="full-dev", appends_in_stage=0, crash_at_append=8, crashed=False)
+    second_run = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        worker_executor=executor_catching_hard_crash,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=12,
+        smoke_count_override=4,
+    )
+    # Smoke resumed with ZERO new calls and exported cleanly with observed L4!
+    assert second_run["models"][0]["stages"]["smoke"]["status"] == "complete"
+    assert second_run["models"][0]["stages"]["smoke"]["reused_checkpoint_count"] == 4
+    assert second_run["models"][0]["stages"]["smoke"]["new_calls_this_run"] == 0
+    assert second_run["models"][0]["stages"]["smoke"]["gpu_device_name"] == "NVIDIA L4"
+    # Full-dev ran the 8 remaining calls (total calls = 4 + 8 = 12) then crashed right after final append.
+    assert second_run["status"] == "failed"
+    assert len(call_log) == 12
+    assert second_run["models"][0]["stages"]["full-dev"]["status"] == "in_progress"
+
+    # 3. Resume after full-dev hard crash: ZERO new calls for both smoke and full-dev, valid export!
+    crash_state.update(armed_stage=None, crashed=False)
+    final_run = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        worker_executor=executor_catching_hard_crash,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=12,
+        smoke_count_override=4,
+    )
+    assert final_run["status"] == "complete"
+    assert len(call_log) == 12  # ZERO new calls on resume!
+    full_stage = final_run["models"][0]["stages"]["full-dev"]
+    assert full_stage["status"] == "complete"
+    assert full_stage["reused_checkpoint_count"] == 12
+    assert full_stage["new_calls_this_run"] == 0
+    assert full_stage["gpu_device_name"] == "NVIDIA L4"
+    export_man = json.loads((out_dir / full_stage["prediction_manifest_path"]).read_text(encoding="utf-8"))
+    assert export_man["gpu_device_name"] == "NVIDIA L4"
+
+
+def test_zero_remaining_resume_fails_closed_without_bound_l4_telemetry_never_fabricates_gpu(tmp_path):
+    """If stage telemetry is missing, manifest-mismatched, or lacks observed L4, zero-remaining resume fails closed."""
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    _, fsha, isha = _make_synthetic_dev_dataset(data_root, count=8, layout="repo")
+
+    call_log: list[dict] = []
+    backend = _make_fake_backend(call_log=call_log)
+
+    def ok_executor(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        ev = run_worker_request(req, runtime_backend=backend)
+        return 0 if ev["status"] == "complete" else 1
+
+    res = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        worker_executor=ok_executor,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=8,
+        smoke_count_override=4,
+    )
+    assert res["status"] == "complete"
+
+    tel_path = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "telemetry_smoke.json"
+    saved_tel = tel_path.read_text(encoding="utf-8")
+
+    # Case 1: Missing telemetry_smoke.json -> must fail closed, never fabricate L4!
+    tel_path.unlink()
+    with pytest.raises(ManifestDriftError, match="missing manifest-bound stage telemetry"):
+        run_dev_pair(
+            data_root=data_root,
+            output_dir=out_dir,
+            mode="smoke",
+            models=["Qwen/Qwen3-VL-4B-Instruct"],
+            require_opt_in=True,
+            allow_live_run=True,
+            worker_executor=ok_executor,
+            expected_parquet_sha256=fsha,
+            expected_ids_lf_sha256=isha,
+            expected_row_count=8,
+            smoke_count_override=4,
+        )
+
+    # Case 2: Telemetry bound to wrong model_manifest_sha256 -> must fail closed!
+    bad_manifest_tel = json.loads(saved_tel)
+    bad_manifest_tel["model_manifest_sha256"] = "0" * 64
+    tel_path.write_text(json.dumps(bad_manifest_tel), encoding="utf-8")
+    with pytest.raises(ManifestDriftError, match="stage telemetry drift"):
+        run_dev_pair(
+            data_root=data_root,
+            output_dir=out_dir,
+            mode="smoke",
+            models=["Qwen/Qwen3-VL-4B-Instruct"],
+            require_opt_in=True,
+            allow_live_run=True,
+            worker_executor=ok_executor,
+            expected_parquet_sha256=fsha,
+            expected_ids_lf_sha256=isha,
+            expected_row_count=8,
+            smoke_count_override=4,
+        )
+
+    # Case 3: Telemetry missing observed L4 gpu_device_name -> must fail closed!
+    no_gpu_tel = json.loads(saved_tel)
+    no_gpu_tel["gpu_device_name"] = None
+    tel_path.write_text(json.dumps(no_gpu_tel), encoding="utf-8")
+    with pytest.raises(ManifestDriftError, match="requires an L4 GPU"):
+        run_dev_pair(
+            data_root=data_root,
+            output_dir=out_dir,
+            mode="smoke",
+            models=["Qwen/Qwen3-VL-4B-Instruct"],
+            require_opt_in=True,
+            allow_live_run=True,
+            worker_executor=ok_executor,
+            expected_parquet_sha256=fsha,
+            expected_ids_lf_sha256=isha,
+            expected_row_count=8,
+            smoke_count_override=4,
+        )
+
+
 def test_local_source_zip_package_unpack_and_code_hash_portability(tmp_path):
     zip_path = tmp_path / "source.zip"
     info = package_local_source_zip(repo_root=REPO_ROOT, output_zip=zip_path)
