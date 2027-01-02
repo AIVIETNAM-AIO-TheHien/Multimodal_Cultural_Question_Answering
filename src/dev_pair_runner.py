@@ -2,11 +2,12 @@
 
 Workflow per fixed model (Qwen/Qwen3-VL-4B-Instruct, Qwen/Qwen3.6-27B):
 1. Run smoke (20 ordered Dev IDs) in an isolated model subprocess.
-2. Verify smoke completion (20/20 saved, zero errors, valid checkpoints).
-   Stop before full-dev if smoke fails.
+2. Verify smoke completion (20/20 non-blank saved, zero smoke errors in the run,
+   valid checkpoints, L4 GPU verified). Stop before full-dev if ANY smoke error
+   occurred (even if recovered via in-run retry).
 3. Automatically run full-dev (1000 ordered Dev IDs) in a fresh isolated model
-   subprocess, reusing the 20 successful smoke checkpoints so only 980 new calls
-   are executed.
+   subprocess sharing the same per-model HF cache (no repeat downloads), reusing
+   the 20 successful smoke checkpoints so only 980 new calls are executed.
 No 200-item screening stage. No Devtest. No Train.
 """
 
@@ -29,6 +30,8 @@ from .data_loader import PROMPT
 from .dev_pair_manifest import (
     DEFAULT_DEV_PAIR_CONFIG,
     DEV_IDS_LF_SHA256,
+    DEV_PAIR_DECODING,
+    DEV_PAIR_GPU,
     DEV_PAIR_MAX_NEW_TOKENS,
     DEV_PAIR_SEED,
     DEV_PAIR_SPLIT,
@@ -41,9 +44,11 @@ from .dev_pair_manifest import (
     ManifestDriftError,
     SplitBoundaryError,
     assert_dev_only_stage,
+    assert_l4_gpu_name,
     build_model_manifest,
     build_pair_manifest,
     canonical_json,
+    compute_source_code_sha256,
     enforce_manifest,
     load_dev_pair_config,
     order_dev_samples,
@@ -96,11 +101,13 @@ def package_local_source_zip(
 ) -> dict[str, Any]:
     """Package minimal code/config files into a verified local zip for Colab without git push.
 
+    Locks both per-file raw SHA-256 and portable LF-normalized source_code_sha256.
     Excludes raw data, results, checkpoints, credentials, and .git history.
     """
     root = Path(repo_root).resolve()
     out = Path(output_zip).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
+    source_code_sha256 = compute_source_code_sha256(root)
 
     file_hashes: dict[str, str] = {}
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -115,6 +122,7 @@ def package_local_source_zip(
             "schema_version": "dev_pair_source_bundle_v1",
             "created_utc": _utc_now(),
             "file_count": len(file_hashes),
+            "source_code_sha256": source_code_sha256,
             "files": file_hashes,
         }
         zf.writestr("bundle_manifest.json", canonical_json(bundle_manifest) + "\n")
@@ -122,12 +130,13 @@ def package_local_source_zip(
     return {
         "zip_path": str(out),
         "zip_sha256": sha256_file(out),
+        "source_code_sha256": source_code_sha256,
         "file_count": len(file_hashes),
     }
 
 
 def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
-    """Unpack a local source zip on Colab and verify every file SHA-256 against bundle_manifest.json."""
+    """Unpack a local source zip on Colab and verify file SHA-256s + source_code_sha256."""
     archive = Path(zip_path)
     if not archive.is_file():
         raise FileNotFoundError(f"Local source zip not found: {archive}")
@@ -140,7 +149,8 @@ def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
             raise ManifestDriftError(f"{archive} is missing bundle_manifest.json")
         manifest = strict_json_loads(zf.read("bundle_manifest.json").decode("utf-8"))
         files = manifest.get("files")
-        if not isinstance(files, dict) or not files:
+        expected_code_sha = manifest.get("source_code_sha256")
+        if not isinstance(files, dict) or not files or not isinstance(expected_code_sha, str):
             raise ManifestDriftError(f"{archive} has invalid bundle_manifest.json")
         for rel, expected_sha in files.items():
             rel_path = Path(rel)
@@ -159,6 +169,12 @@ def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
                 raise ManifestDriftError(f"Path escape detected for {rel!r}")
             out_file.parent.mkdir(parents=True, exist_ok=True)
             out_file.write_bytes(raw)
+
+    actual_code_sha = compute_source_code_sha256(target)
+    if actual_code_sha != expected_code_sha:
+        raise ManifestDriftError(
+            f"Unpacked source_code_sha256 mismatch: actual={actual_code_sha}, expected={expected_code_sha}"
+        )
     return target
 
 
@@ -170,7 +186,10 @@ def _export_stage_predictions(
     stage_ids: Sequence[str],
     records: Mapping[str, Mapping[str, Any]],
     model_manifest: Mapping[str, Any],
+    gpu_device_name: str | None,
+    gpu_total_gib: float | None,
 ) -> tuple[Path, Path, dict[str, Any]]:
+    verified_gpu_name = assert_l4_gpu_name(str(gpu_device_name or ""))
     exports_dir = output_dir / "predictions"
     exports_dir.mkdir(parents=True, exist_ok=True)
     slug = spec["slug"]
@@ -188,10 +207,14 @@ def _export_stage_predictions(
         "model_id": spec["id"],
         "model_revision": spec["revision"],
         "model_slug": slug,
+        "gpu": DEV_PAIR_GPU,
+        "gpu_device_name": verified_gpu_name,
+        "gpu_total_gib": gpu_total_gib,
         "precision": spec["precision"],
         "compute_dtype": spec["dtype"],
         "max_new_tokens": DEV_PAIR_MAX_NEW_TOKENS,
         "seed": DEV_PAIR_SEED,
+        "decoding": model_manifest["decoding"],
         "sample_count": len(rows),
         "empty_answer_count": empty_count,
         "ordered_ids_sha256": sha256_ids_lf(list(stage_ids)),
@@ -199,6 +222,7 @@ def _export_stage_predictions(
         "model_manifest_sha256": model_manifest["model_manifest_sha256"],
         "config_sha256": model_manifest["config_sha256"],
         "prompt_sha256": model_manifest["prompt_sha256"],
+        "source_code_sha256": model_manifest["source_code_sha256"],
         "parquet_sha256": model_manifest["parquet_sha256"],
         "parquet_ids_lf_sha256": model_manifest["parquet_ids_lf_sha256"],
         "rows_sha256": rows_sha256,
@@ -222,12 +246,19 @@ def _export_stage_predictions(
     return pred_path, manifest_path, export_meta
 
 
-def _invoke_isolated_subprocess(request_path: Path, worker_python: Path) -> int:
+def _invoke_isolated_subprocess(
+    request_path: Path,
+    worker_python: Path,
+    *,
+    hf_hub_cache: Path | None = None,
+) -> int:
     env = dict(os.environ)
-    if not env.get("MMCQA_MODEL_CACHE"):
-        env["HF_HUB_CACHE"] = str(request_path.parent / "hf_hub_cache")
-    else:
+    if env.get("MMCQA_MODEL_CACHE"):
         env["HF_HUB_CACHE"] = env["MMCQA_MODEL_CACHE"]
+    elif hf_hub_cache is not None:
+        env["HF_HUB_CACHE"] = str(hf_hub_cache)
+    else:
+        env["HF_HUB_CACHE"] = str(request_path.parent / "hf_hub_cache")
     return run_worker(
         [str(worker_python), "-u", "-m", "src.dev_pair_worker", str(request_path)],
         env,
@@ -249,7 +280,7 @@ def run_dev_pair(
     require_nonempty_smoke: bool = True,
     stop_on_failure: bool = True,
     worker_python: Path | None = None,
-    worker_executor: Callable[[Path, Path], int] | None = None,
+    worker_executor: Callable[..., int] | None = None,
     expected_parquet_sha256: str | None = DEV_PARQUET_SHA256,
     expected_ids_lf_sha256: str | None = DEV_IDS_LF_SHA256,
     expected_row_count: int | None = DEV_ROW_COUNT,
@@ -257,8 +288,9 @@ def run_dev_pair(
 ) -> dict[str, Any]:
     """Run the Dev-only paired pipeline: smoke (20) -> automatic full-dev (1000).
 
-    Full-dev reuses the 20 successful smoke checkpoints and executes only 980 new calls.
-    Stops before full-dev if smoke fails.
+    Reuses the 20 successful smoke checkpoints (980 new calls) and one shared HF cache
+    per model across smoke and full-dev. Stops before full-dev if ANY smoke error occurs
+    (including blank answers or errors recovered on in-run retry).
     """
     if require_opt_in and not allow_live_run:
         raise OptInRequiredError(
@@ -272,6 +304,7 @@ def run_dev_pair(
         )
 
     config, config_sha256 = load_dev_pair_config(config_path, repo_root=repo_root)
+    source_code_sha256 = compute_source_code_sha256(repo_root)
     parquet_path, media_root = resolve_dev_layout(data_root, parquet_override=parquet_override)
     projected_rows, parquet_info = project_inference_rows(
         parquet_path,
@@ -293,11 +326,12 @@ def run_dev_pair(
         full_ordered_ids=full_ids,
         parquet_info=parquet_info,
         smoke_count=smoke_count,
+        source_code_sha256=source_code_sha256,
+        repo_root=repo_root,
     )
 
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    executor = worker_executor or _invoke_isolated_subprocess
     python_bin = Path(worker_python) if worker_python is not None else Path(sys.executable)
 
     selected_specs = list(config["models"])
@@ -328,136 +362,182 @@ def run_dev_pair(
             stages_to_run = ("smoke", "full-dev") if mode == "smoke_then_full" else ("smoke",)
             smoke_passed = False
 
-            for stage in stages_to_run:
-                assert_dev_only_stage(stage)
-                stage_samples = smoke_samples if stage == "smoke" else full_samples
-                stage_ids = smoke_ids if stage == "smoke" else full_ids
+            # One shared HF runtime cache across smoke and full-dev for this model (no repeat download).
+            with TemporaryDirectory(prefix=f"dev_pair_hf_cache_{slug}_") as model_cache_dir:
+                shared_hf_cache = Path(model_cache_dir)
 
-                if stage == "full-dev" and not smoke_passed:
-                    blocked = {
-                        "model_id": spec["id"],
-                        "model_slug": slug,
-                        "stage": "full-dev",
-                        "status": "blocked_by_smoke_failure",
-                        "expected": len(stage_ids),
-                        "completed": 0,
-                        "reused_checkpoint_count": 0,
-                        "new_calls_this_run": 0,
-                        "error": "Smoke gate failed; refusing to launch full-dev.",
+                for stage in stages_to_run:
+                    assert_dev_only_stage(stage)
+                    stage_samples = smoke_samples if stage == "smoke" else full_samples
+                    stage_ids = smoke_ids if stage == "smoke" else full_ids
+
+                    if stage == "full-dev" and not smoke_passed:
+                        blocked = {
+                            "model_id": spec["id"],
+                            "model_slug": slug,
+                            "stage": "full-dev",
+                            "status": "blocked_by_smoke_failure",
+                            "expected": len(stage_ids),
+                            "completed": 0,
+                            "reused_checkpoint_count": 0,
+                            "new_calls_this_run": 0,
+                            "error": "Smoke gate failed or had smoke error(s); refusing to launch full-dev.",
+                        }
+                        atomic_json(model_dir / "summary_full-dev.json", blocked)
+                        stage_outcomes["full-dev"] = blocked
+                        continue
+
+                    request = {
+                        "split": DEV_PAIR_SPLIT,
+                        "stage": stage,
+                        "directory": str(model_dir),
+                        "media": str(media_root),
+                        "samples": stage_samples,
+                        "valid_ids": full_ids,
+                        "prompt": PROMPT,
+                        "prompt_sha256": PROMPT_SHA256,
+                        "max_new_tokens": DEV_PAIR_MAX_NEW_TOKENS,
+                        "seed": DEV_PAIR_SEED,
+                        "max_sample_retries": max_sample_retries,
+                        "require_nonempty_smoke": require_nonempty_smoke,
+                        "hf_hub_cache": str(shared_hf_cache),
+                        "model_manifest": model_manifest,
                     }
-                    atomic_json(model_dir / "summary_full-dev.json", blocked)
-                    stage_outcomes["full-dev"] = blocked
-                    continue
 
-                request = {
-                    "split": DEV_PAIR_SPLIT,
-                    "stage": stage,
-                    "directory": str(model_dir),
-                    "media": str(media_root),
-                    "samples": stage_samples,
-                    "valid_ids": full_ids,
-                    "prompt": PROMPT,
-                    "prompt_sha256": PROMPT_SHA256,
-                    "max_new_tokens": DEV_PAIR_MAX_NEW_TOKENS,
-                    "seed": DEV_PAIR_SEED,
-                    "max_sample_retries": max_sample_retries,
-                    "model_manifest": model_manifest,
-                }
+                    with TemporaryDirectory(prefix=f"dev_pair_{slug}_{stage}_") as req_tmp:
+                        req_path = Path(req_tmp) / "worker_request.json"
+                        atomic_json(req_path, request)
+                        if worker_executor is not None:
+                            returncode = worker_executor(req_path, python_bin)
+                        else:
+                            returncode = _invoke_isolated_subprocess(
+                                req_path, python_bin, hf_hub_cache=shared_hf_cache
+                            )
 
-                with TemporaryDirectory(prefix=f"dev_pair_{slug}_{stage}_") as tmp:
-                    req_path = Path(tmp) / "worker_request.json"
-                    atomic_json(req_path, request)
-                    returncode = executor(req_path, python_bin)
-
-                telemetry_path = model_dir / f"telemetry_{stage}.json"
-                telemetry = (
-                    strict_json_loads(telemetry_path.read_text(encoding="utf-8"))
-                    if telemetry_path.exists()
-                    else {"status": "failed", "error": f"Worker exited {returncode} without telemetry"}
-                )
-
-                journal_records = load_checkpoint_journal(
-                    model_dir / "predictions.jsonl",
-                    valid_ids=set(full_ids),
-                    expected_model_manifest_sha256=model_manifest["model_manifest_sha256"],
-                    expected_model_id=spec["id"],
-                    expected_model_revision=spec["revision"],
-                )
-                stage_records = {sid: journal_records[sid] for sid in stage_ids if sid in journal_records}
-                nonempty = sum(1 for r in stage_records.values() if r["answer"].strip())
-                coverage = nonempty / len(stage_ids) if stage_ids else 0.0
-
-                stage_summary: dict[str, Any] = {
-                    "model_id": spec["id"],
-                    "model_revision": spec["revision"],
-                    "model_slug": slug,
-                    "split": DEV_PAIR_SPLIT,
-                    "stage": stage,
-                    "worker_returncode": returncode,
-                    "status": telemetry.get("status", "failed"),
-                    "expected": len(stage_ids),
-                    "completed": len(stage_records),
-                    "coverage": coverage,
-                    "empty_answer_count": len(stage_records) - nonempty,
-                    "reused_checkpoint_count": telemetry.get("reused_checkpoint_count", 0),
-                    "new_calls_this_run": telemetry.get("new_calls_this_run", 0),
-                    "retry_attempts_this_run": telemetry.get("retry_attempts_this_run", 0),
-                    "failed_ids_count": len(telemetry.get("failed_ids", [])),
-                    "failures": telemetry.get("failures", []),
-                    "avg_latency_ms": telemetry.get("avg_latency_ms"),
-                    "p95_latency_ms": telemetry.get("p95_latency_ms"),
-                    "load_peak_allocated_gib": telemetry.get("load_peak_allocated_gib"),
-                    "max_sample_peak_allocated_gib": telemetry.get("max_sample_peak_allocated_gib"),
-                    "peak_allocated_gib": telemetry.get("peak_allocated_gib"),
-                    "peak_reserved_gib": telemetry.get("peak_reserved_gib"),
-                    "worker_seconds": telemetry.get("worker_seconds"),
-                    "pair_manifest_sha256": enforced_pair["manifest_sha256"],
-                    "model_manifest_sha256": model_manifest["model_manifest_sha256"],
-                    "config_sha256": config_sha256,
-                    "prompt_sha256": PROMPT_SHA256,
-                    "updated_utc": _utc_now(),
-                }
-                if telemetry.get("error"):
-                    stage_summary["error"] = telemetry["error"]
-
-                stage_ok = (
-                    returncode == 0
-                    and telemetry.get("status") == "complete"
-                    and len(stage_records) == len(stage_ids)
-                    and not telemetry.get("failed_ids")
-                )
-                if stage == "smoke" and stage_ok and require_nonempty_smoke and coverage < 1.0:
-                    stage_ok = False
-                    stage_summary["status"] = "smoke_coverage_failed"
-                    stage_summary["error"] = (
-                        f"Smoke coverage {coverage:.3f} < 1.000 ({stage_summary['empty_answer_count']} empty)"
+                    telemetry_path = model_dir / f"telemetry_{stage}.json"
+                    telemetry = (
+                        strict_json_loads(telemetry_path.read_text(encoding="utf-8"))
+                        if telemetry_path.exists()
+                        else {"status": "failed", "error": f"Worker exited {returncode} without telemetry"}
                     )
 
-                if stage_ok:
-                    pred_path, export_manifest_path, export_meta = _export_stage_predictions(
-                        output_dir=out,
-                        spec=spec,
-                        stage=stage,
-                        stage_ids=stage_ids,
-                        records=stage_records,
-                        model_manifest=model_manifest,
+                    journal_records = load_checkpoint_journal(
+                        model_dir / "predictions.jsonl",
+                        valid_ids=set(full_ids),
+                        expected_model_manifest_sha256=model_manifest["model_manifest_sha256"],
+                        expected_model_id=spec["id"],
+                        expected_model_revision=spec["revision"],
                     )
-                    stage_summary["status"] = "complete"
-                    stage_summary["prediction_path"] = str(pred_path.relative_to(out))
-                    stage_summary["prediction_manifest_path"] = str(export_manifest_path.relative_to(out))
-                    stage_summary["rows_sha256"] = export_meta["rows_sha256"]
+                    stage_records = {
+                        sid: journal_records[sid] for sid in stage_ids if sid in journal_records
+                    }
+                    nonempty = sum(1 for r in stage_records.values() if r["answer"].strip())
+                    coverage = nonempty / len(stage_ids) if stage_ids else 0.0
+                    blank_failed_n = len(telemetry.get("blank_failed_ids", []))
+                    empty_answer_count = blank_failed_n + (len(stage_records) - nonempty)
+                    gpu_device_name = telemetry.get("gpu_device_name")
+                    gpu_total_gib = telemetry.get("gpu_total_gib")
+                    if gpu_device_name is not None:
+                        assert_l4_gpu_name(str(gpu_device_name))
+
+                    stage_summary: dict[str, Any] = {
+                        "model_id": spec["id"],
+                        "model_revision": spec["revision"],
+                        "model_slug": slug,
+                        "split": DEV_PAIR_SPLIT,
+                        "stage": stage,
+                        "gpu": DEV_PAIR_GPU,
+                        "gpu_device_name": gpu_device_name,
+                        "gpu_total_gib": gpu_total_gib,
+                        "worker_returncode": returncode,
+                        "status": telemetry.get("status", "failed"),
+                        "expected": len(stage_ids),
+                        "completed": len(stage_records),
+                        "coverage": coverage,
+                        "empty_answer_count": empty_answer_count,
+                        "reused_checkpoint_count": telemetry.get("reused_checkpoint_count", 0),
+                        "legacy_blank_pruned_count": len(telemetry.get("legacy_blank_pruned_ids", [])),
+                        "new_calls_this_run": telemetry.get("new_calls_this_run", 0),
+                        "retry_attempts_this_run": telemetry.get("retry_attempts_this_run", 0),
+                        "smoke_error_events": telemetry.get("smoke_error_events", 0),
+                        "had_smoke_error_this_run": bool(telemetry.get("had_smoke_error_this_run", False)),
+                        "failed_ids_count": len(telemetry.get("failed_ids", [])),
+                        "failures": telemetry.get("failures", []),
+                        "avg_latency_ms": telemetry.get("avg_latency_ms"),
+                        "p95_latency_ms": telemetry.get("p95_latency_ms"),
+                        "load_peak_allocated_gib": telemetry.get("load_peak_allocated_gib"),
+                        "max_sample_peak_allocated_gib": telemetry.get("max_sample_peak_allocated_gib"),
+                        "peak_allocated_gib": telemetry.get("peak_allocated_gib"),
+                        "peak_reserved_gib": telemetry.get("peak_reserved_gib"),
+                        "worker_seconds": telemetry.get("worker_seconds"),
+                        "pair_manifest_sha256": enforced_pair["manifest_sha256"],
+                        "model_manifest_sha256": model_manifest["model_manifest_sha256"],
+                        "config_sha256": config_sha256,
+                        "prompt_sha256": PROMPT_SHA256,
+                        "source_code_sha256": source_code_sha256,
+                        "decoding": DEV_PAIR_DECODING,
+                        "updated_utc": _utc_now(),
+                    }
+                    if telemetry.get("error"):
+                        stage_summary["error"] = telemetry["error"]
+
+                    stage_ok = (
+                        returncode == 0
+                        and telemetry.get("status") == "complete"
+                        and len(stage_records) == len(stage_ids)
+                        and not telemetry.get("failed_ids")
+                    )
+
                     if stage == "smoke":
-                        smoke_passed = True
-                else:
-                    if stage_summary["status"] == "complete":
-                        stage_summary["status"] = "failed"
-                        stage_summary["error"] = (
-                            f"Worker returned {returncode} or incomplete checkpoints "
-                            f"({len(stage_records)}/{len(stage_ids)})"
+                        had_any_smoke_error = bool(
+                            telemetry.get("had_smoke_error_this_run", False)
+                            or telemetry.get("smoke_error_events", 0) > 0
+                            or telemetry.get("retry_attempts_this_run", 0) > 0
+                            or telemetry.get("failed_ids")
+                            or telemetry.get("failures")
                         )
+                        if stage_ok and require_nonempty_smoke and (coverage < 1.0 or empty_answer_count > 0):
+                            stage_ok = False
+                            stage_summary["status"] = "smoke_coverage_failed"
+                            stage_summary["error"] = (
+                                f"Smoke coverage {coverage:.3f} < 1.000 ({empty_answer_count} empty)"
+                            )
+                        elif stage_ok and had_any_smoke_error:
+                            # Do NOT automatically promote to full-dev after ANY smoke error even if recovered on retry.
+                            stage_ok = False
+                            stage_summary["status"] = "smoke_recovered_requires_review"
+                            stage_summary["error"] = (
+                                "Smoke encountered error(s) and recovered on in-run retry; "
+                                "automatic full-dev promotion is blocked pending review and clean re-run."
+                            )
 
-                atomic_json(model_dir / f"summary_{stage}.json", stage_summary)
-                stage_outcomes[stage] = stage_summary
+                    if stage_ok:
+                        pred_path, export_manifest_path, export_meta = _export_stage_predictions(
+                            output_dir=out,
+                            spec=spec,
+                            stage=stage,
+                            stage_ids=stage_ids,
+                            records=stage_records,
+                            model_manifest=model_manifest,
+                            gpu_device_name=gpu_device_name,
+                            gpu_total_gib=gpu_total_gib,
+                        )
+                        stage_summary["status"] = "complete"
+                        stage_summary["prediction_path"] = str(pred_path.relative_to(out))
+                        stage_summary["prediction_manifest_path"] = str(export_manifest_path.relative_to(out))
+                        stage_summary["rows_sha256"] = export_meta["rows_sha256"]
+                        if stage == "smoke":
+                            smoke_passed = True
+                    else:
+                        if stage_summary["status"] == "complete":
+                            stage_summary["status"] = "failed"
+                            stage_summary["error"] = (
+                                f"Worker returned {returncode} or incomplete checkpoints "
+                                f"({len(stage_records)}/{len(stage_ids)})"
+                            )
+
+                    atomic_json(model_dir / f"summary_{stage}.json", stage_summary)
+                    stage_outcomes[stage] = stage_summary
 
             model_complete = all(
                 stage_outcomes[s]["status"] == "complete" for s in stages_to_run
@@ -480,12 +560,17 @@ def run_dev_pair(
             "mode": mode,
             "status": (
                 "complete"
-                if (not pipeline_halted and len(model_results) == len(selected_specs) and all(m["status"] == "complete" for m in model_results))
+                if (
+                    not pipeline_halted
+                    and len(model_results) == len(selected_specs)
+                    and all(m["status"] == "complete" for m in model_results)
+                )
                 else "failed"
             ),
             "pair_manifest_sha256": enforced_pair["manifest_sha256"],
             "config_sha256": config_sha256,
             "prompt_sha256": PROMPT_SHA256,
+            "source_code_sha256": source_code_sha256,
             "parquet_sha256": parquet_info["parquet_sha256"],
             "parquet_ids_lf_sha256": parquet_info["parquet_ids_lf_sha256"],
             "models": model_results,
@@ -506,6 +591,7 @@ def generate_dev_manifest_offline(
 ) -> dict[str, Any]:
     """Generate and enforce Dev pair manifest offline via input-only projection (no model load)."""
     config, config_sha256 = load_dev_pair_config(config_path, repo_root=repo_root)
+    source_code_sha256 = compute_source_code_sha256(repo_root)
     parquet_path, media_root = resolve_dev_layout(data_root, parquet_override=parquet_override)
     projected_rows, parquet_info = project_inference_rows(
         parquet_path,
@@ -523,6 +609,8 @@ def generate_dev_manifest_offline(
         full_ordered_ids=full_ids,
         parquet_info=parquet_info,
         smoke_count=DEV_PAIR_STAGES["smoke"],
+        source_code_sha256=source_code_sha256,
+        repo_root=repo_root,
     )
     enforced = enforce_manifest(manifest_output, pair_manifest, model_level=False)
     return {
@@ -534,6 +622,7 @@ def generate_dev_manifest_offline(
         "manifest_sha256": enforced["manifest_sha256"],
         "config_sha256": enforced["config_sha256"],
         "prompt_sha256": enforced["prompt_sha256"],
+        "source_code_sha256": enforced["source_code_sha256"],
         "parquet_sha256": enforced["parquet_sha256"],
         "parquet_ids_lf_sha256": enforced["parquet_ids_lf_sha256"],
         "smoke_ids_sha256": enforced["smoke_ids_sha256"],

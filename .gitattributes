@@ -1,3 +1,11 @@
 # Frozen sampling artifacts are byte-verified; never normalize their line endings.
 results/annotation/sampling_v0.2/*.json -text
 results/annotation/sampling_v0.2/*.jsonl -text
+
+# Preserve the exact six files hashed by the frozen Neon v0.2 protocol.
+annotation/prompts/pass_a_prompt.txt -text
+annotation/prompts/pass_b_prompt.txt -text
+annotation/taxonomy/codebook_v0.2.md -text
+annotation/taxonomy/pass_a_schema.json -text
+annotation/taxonomy/pass_b_schema.json -text
+annotation/taxonomy/taxonomy_v0.2.json -text whitespace=cr-at-eol

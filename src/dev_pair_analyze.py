@@ -2,16 +2,16 @@
 
 Strictly joins by exact sample ID across:
   1. Dev parquet references (id, image, question, answer)
-  2. Model A predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3-VL-4B-Instruct)
-  3. Model B predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3.6-27B)
-  4. Neon dev1000.jsonl (future file): validated via annotation.store.validate_payload,
-     split=='dev', model=='gemini-4-neon-high', protocol_fingerprint=='106c3938...',
-     provenance object, pass_a/pass_b sample_id alignment and SHA-256 verification.
+  2. Model A full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3-VL-4B-Instruct)
+  3. Model B full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3.6-27B)
+  4. Neon dev1000.jsonl (future file): parsed on physical LF/CRLF lines (U+2028/U+2029 safe),
+     validated via strict annotation.store.load_protocol_snapshot() (unchanged 106c3938... pin)
+     and annotation.store.validate_payload(), split=='dev', model=='gemini-4-neon-high',
+     provenance object, pass_a/pass_b sample_id alignment and raw Windows CRLF indent=2 SHA-256.
 
-Fails closed on missing/extra/duplicate IDs, wrong split/model/fingerprint, schema errors,
-hash mismatches, or non-finite values. Never fabricates missing labels. Treats all machine
-annotations and user-supplied weak-cutoff triage buckets as machine-provisional only, and
-generates a required-claims human review sheet cleanly separating suspect vs verified evidence.
+Fails closed on missing/extra/duplicate IDs, smoke metadata on full-dev analysis, wrong
+parquet/IDs digests, impossible metric values outside [0, 1], swapped/identical model sides,
+code/config/prompt/decoding/ordered-ID drift, schema errors, hash mismatches, or non-finite values.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import html
 import io
 import json
 import math
+import re
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -40,18 +41,32 @@ from annotation.store import (
 from .artifacts import atomic_json, atomic_write
 from .dev_pair_manifest import (
     DEV_IDS_LF_SHA256,
+    DEV_PAIR_DECODING,
+    DEV_PAIR_GPU,
+    DEV_PAIR_MAX_NEW_TOKENS,
+    DEV_PAIR_SEED,
     DEV_PAIR_SPLIT,
+    DEV_PAIR_STAGES,
     DEV_PARQUET_SHA256,
     DEV_ROW_COUNT,
+    EXPECTED_DEV_PAIR_CONFIG_SHA256,
     EXPECTED_NEON_MODEL,
     EXPECTED_NEON_PROTOCOL_FINGERPRINT,
     EXPECTED_PROMPT_SHA256,
+    REPO_ROOT,
     DevPairError,
+    assert_l4_gpu_name,
+    compute_expected_pair_and_model_manifests,
+    compute_source_code_sha256,
+    order_dev_samples,
+    project_inference_rows,
     sha256_file,
+    sha256_ids_lf,
+    split_physical_jsonl_lines,
     strict_json_loads,
     verify_dev_parquet,
 )
-from .dev_pair_score import verify_score_provenance
+from .dev_pair_score import METRIC_FLOAT32_EPS, verify_score_provenance
 from .evaluation import OFFICIAL_REVISION
 
 ANALYSIS_SCHEMA_VERSION = "dev_pair_analysis_v1"
@@ -59,6 +74,8 @@ EXPECTED_MODEL_A_ID = "Qwen/Qwen3-VL-4B-Instruct"
 EXPECTED_MODEL_A_REVISION = "ebb281ec70b05090aa6165b016eac8ec08e71b17"
 EXPECTED_MODEL_B_ID = "Qwen/Qwen3.6-27B"
 EXPECTED_MODEL_B_REVISION = "1cda14dd71a3f47115850eb790f416f165da1cb5"
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
 NEON_REQUIRED_TOP_KEYS: frozenset[str] = frozenset(
     {
         "split",
@@ -82,20 +99,21 @@ def _utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _load_predictions_map(path: Path) -> dict[str, str]:
+def _load_predictions_map(path: Path) -> tuple[dict[str, str], str]:
     pred_path = Path(path)
     if not pred_path.is_file():
         raise FileNotFoundError(f"Prediction file not found: {pred_path}")
-    text = pred_path.read_text(encoding="utf-8-sig").strip()
-    if not text:
+    raw_text = pred_path.read_text(encoding="utf-8-sig").lstrip()
+    if not raw_text:
         raise JoinValidationError(f"{pred_path.name}: prediction file is empty")
-    if text.startswith("["):
-        rows = strict_json_loads(text)
+    if raw_text.startswith("["):
+        rows = strict_json_loads(raw_text)
         if not isinstance(rows, list):
             raise JoinValidationError(f"{pred_path.name}: JSON predictions must be an array")
     else:
-        rows = [strict_json_loads(line) for line in text.splitlines() if line.strip()]
+        rows = [strict_json_loads(line) for _, line in split_physical_jsonl_lines(pred_path)]
     result: dict[str, str] = {}
+    ordered_ids: list[str] = []
     for idx, row in enumerate(rows, start=1):
         if not isinstance(row, dict):
             raise JoinValidationError(f"{pred_path.name}:{idx}: prediction row must be an object")
@@ -110,7 +128,8 @@ def _load_predictions_map(path: Path) -> dict[str, str]:
         if sample_id in result:
             raise JoinValidationError(f"{pred_path.name}:{idx}: duplicate sample ID")
         result[sample_id] = answer.strip()
-    return result
+        ordered_ids.append(sample_id)
+    return result, sha256_ids_lf(ordered_ids)
 
 
 def neon_raw_record_sha256(payload: Mapping[str, Any]) -> str:
@@ -129,7 +148,7 @@ def load_and_validate_neon_jsonl(
     expected_model: str = EXPECTED_NEON_MODEL,
     expected_protocol_fingerprint: str = EXPECTED_NEON_PROTOCOL_FINGERPRINT,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """Strictly parse and validate Neon dev1000.jsonl via annotation.store.validate_payload."""
+    """Strictly parse physical JSONL lines and validate Neon dev1000.jsonl via annotation.store."""
     path = Path(neon_path)
     if not path.is_file():
         raise FileNotFoundError(f"Neon JSONL file not found: {path}")
@@ -143,15 +162,10 @@ def load_and_validate_neon_jsonl(
     schemas = protocol.schemas
 
     records: dict[str, dict[str, Any]] = {}
-    raw_lines = path.read_text(encoding="utf-8-sig").splitlines()
-    nonempty_count = 0
-    for line_no, raw in enumerate(raw_lines, start=1):
-        stripped = raw.strip()
-        if not stripped:
-            continue
-        nonempty_count += 1
+    physical_lines = split_physical_jsonl_lines(path)
+    for line_no, line_text in physical_lines:
         try:
-            obj = annotation_strict_loads(stripped)
+            obj = annotation_strict_loads(line_text)
         except (ValueError, json.JSONDecodeError) as exc:
             raise JoinValidationError(f"{path.name}:{line_no}: invalid strict JSON: {exc}") from exc
         if not isinstance(obj, dict):
@@ -209,7 +223,7 @@ def load_and_validate_neon_jsonl(
 
         records[sample_id] = obj
 
-    if nonempty_count == 0:
+    if not records:
         raise JoinValidationError(f"{path.name}: Neon JSONL contains zero records")
 
     meta = {
@@ -398,7 +412,6 @@ def _build_required_claims_review_rows(
 
             review_rows.append(
                 {
-                    # --- Identifiers & context (from Dev parquet + paired runs + Neon Pass A/B) ---
                     "sample_id": item["id"],
                     "image": item["image"],
                     "question": item["question"],
@@ -420,7 +433,6 @@ def _build_required_claims_review_rows(
                     "claim_evidence": ";".join(claim["evidence"]) if claim is not None else "",
                     "claim_support": claim_support if claim_support is not None else "",
                     "claim_notes": claim["notes"] if claim is not None else "",
-                    # --- Machine-provisional suspect triage (NOT verified evidence) ---
                     "evidence_tier": "machine_provisional_suspect",
                     "machine_provisional": True,
                     "suspect_recognition": suspect_recognition,
@@ -430,7 +442,6 @@ def _build_required_claims_review_rows(
                     "suspect_reasoning": suspect_reasoning,
                     "suspect_categories": ";".join(flags),
                     "suspect_rationale": ";".join(rationale_parts),
-                    # --- Human-verified evidence columns (ALWAYS blank until human review) ---
                     "verified_status": "unverified",
                     "verified_categories": "",
                     "verified_evidence_basis": "",
@@ -604,14 +615,16 @@ def run_paired_analysis(
     neon_jsonl_path: Path,
     weak_cutoff: float,
     output_dir: Path,
-    model_a_label: str = "Qwen/Qwen3-VL-4B-Instruct",
-    model_b_label: str = "Qwen/Qwen3.6-27B",
+    model_a_label: str = EXPECTED_MODEL_A_ID,
+    model_b_label: str = EXPECTED_MODEL_B_ID,
     expected_parquet_sha256: str | None = DEV_PARQUET_SHA256,
     expected_ids_lf_sha256: str | None = DEV_IDS_LF_SHA256,
     expected_row_count: int | None = DEV_ROW_COUNT,
     expected_official_revision: str = OFFICIAL_REVISION,
+    smoke_count_override: int | None = None,
+    repo_root: Path = REPO_ROOT,
 ) -> dict[str, Any]:
-    """Perform strict ID join, paired error analysis, SVG plots, and required-claims human review export."""
+    """Perform strict full-dev ID join, paired error analysis, SVG plots, and required-claims human review export."""
     if not isinstance(weak_cutoff, (int, float)) or isinstance(weak_cutoff, bool):
         raise ValueError("weak_cutoff must be a finite float in [0.0, 1.0]")
     weak_cutoff = float(weak_cutoff)
@@ -624,6 +637,25 @@ def run_paired_analysis(
         expected_ids_lf_sha256=expected_ids_lf_sha256,
         expected_row_count=expected_row_count,
     )
+    projected_for_order, _ = project_inference_rows(
+        parquet_path,
+        parquet_path.parent,
+        check_media=False,
+        expected_parquet_sha256=expected_parquet_sha256,
+        expected_ids_lf_sha256=expected_ids_lf_sha256,
+        expected_row_count=expected_row_count,
+    )
+    full_ordered_ids = [row["id"] for row in order_dev_samples(projected_for_order)]
+    expected_full_ordered_ids_sha256 = sha256_ids_lf(full_ordered_ids)
+    actual_source_code_sha = compute_source_code_sha256(repo_root)
+    expected_smoke = DEV_PAIR_STAGES["smoke"] if smoke_count_override is None else smoke_count_override
+    expected_pair_man, expected_model_mans = compute_expected_pair_and_model_manifests(
+        full_ordered_ids=full_ordered_ids,
+        parquet_info=parquet_info,
+        smoke_count=expected_smoke,
+        repo_root=repo_root,
+    )
+
     table = pq.read_table(parquet_path, columns=["id", "image", "question", "answer"])
     parquet_rows = {row["id"]: row for row in table.to_pylist()}
 
@@ -631,20 +663,38 @@ def run_paired_analysis(
         scores_a_path,
         expected_official_revision=expected_official_revision,
         expected_parquet_sha256=parquet_info["parquet_sha256"],
+        expected_parquet_ids_lf_sha256=parquet_info["parquet_ids_lf_sha256"],
         expected_prediction_path=pred_a_path,
         expected_model_id=model_a_label,
+        expected_stage="full-dev",
+        expected_source_code_sha256=actual_source_code_sha,
+        expected_config_sha256=EXPECTED_DEV_PAIR_CONFIG_SHA256,
+        repo_root=repo_root,
     )
     scores_b_doc = verify_score_provenance(
         scores_b_path,
         expected_official_revision=expected_official_revision,
         expected_parquet_sha256=parquet_info["parquet_sha256"],
+        expected_parquet_ids_lf_sha256=parquet_info["parquet_ids_lf_sha256"],
         expected_prediction_path=pred_b_path,
         expected_model_id=model_b_label,
+        expected_stage="full-dev",
+        expected_source_code_sha256=actual_source_code_sha,
+        expected_config_sha256=EXPECTED_DEV_PAIR_CONFIG_SHA256,
+        repo_root=repo_root,
     )
 
-    # Enforce pinned model ID + revision, config/prompt hashes, and same pair (reject swapped/identical sides).
     prov_a = scores_a_doc["provenance"]
     prov_b = scores_b_doc["provenance"]
+
+    # Reject smoke metadata on full-dev analysis.
+    if prov_a.get("stage") != "full-dev" or prov_b.get("stage") != "full-dev":
+        raise JoinValidationError(
+            f"Full-Dev analysis requires stage='full-dev' on both sides: "
+            f"A={prov_a.get('stage')!r}, B={prov_b.get('stage')!r}"
+        )
+
+    # Reject identical or swapped model sides and enforce pinned model IDs + revisions.
     if prov_a.get("model_id") == prov_b.get("model_id"):
         raise JoinValidationError(
             f"Identical model sides rejected: both Model A and Model B are {prov_a.get('model_id')!r}"
@@ -667,25 +717,56 @@ def run_paired_analysis(
             f"got ({prov_b.get('model_id')!r}, {prov_b.get('model_revision')!r}), "
             f"expected ({EXPECTED_MODEL_B_ID!r}, {EXPECTED_MODEL_B_REVISION!r})"
         )
-    if prov_a.get("prompt_sha256") != EXPECTED_PROMPT_SHA256 or prov_b.get("prompt_sha256") != EXPECTED_PROMPT_SHA256:
-        raise JoinValidationError(
-            f"Prompt SHA-256 mismatch across pair: A={prov_a.get('prompt_sha256')!r}, "
-            f"B={prov_b.get('prompt_sha256')!r}, expected={EXPECTED_PROMPT_SHA256!r}"
-        )
-    if not prov_a.get("config_sha256") or prov_a.get("config_sha256") != prov_b.get("config_sha256"):
-        raise JoinValidationError(
-            f"Config SHA-256 missing or mismatched across pair: "
-            f"A={prov_a.get('config_sha256')!r}, B={prov_b.get('config_sha256')!r}"
-        )
-    if not prov_a.get("pair_manifest_sha256") or prov_a.get("pair_manifest_sha256") != prov_b.get("pair_manifest_sha256"):
-        raise JoinValidationError(
-            f"Pair manifest SHA-256 missing or mismatched across pair: "
-            f"A={prov_a.get('pair_manifest_sha256')!r}, B={prov_b.get('pair_manifest_sha256')!r}"
-        )
-    if prov_a.get("parquet_ids_lf_sha256") != prov_b.get("parquet_ids_lf_sha256"):
-        raise JoinValidationError("Parquet IDs SHA-256 mismatch between Model A and Model B scores")
-    preds_a = _load_predictions_map(pred_a_path)
-    preds_b = _load_predictions_map(pred_b_path)
+
+    # Verify BOTH sides against verified Dev parquet, actual source lock, pinned config, observed L4,
+    # and recomputed deterministic pair/model manifest digests.
+    for side, prov, expected_model_id in (
+        ("A", prov_a, EXPECTED_MODEL_A_ID),
+        ("B", prov_b, EXPECTED_MODEL_B_ID),
+    ):
+        if prov.get("parquet_sha256") != parquet_info["parquet_sha256"]:
+            raise JoinValidationError(f"Model {side} parquet_sha256 disagrees with verified Dev parquet")
+        if prov.get("parquet_ids_lf_sha256") != parquet_info["parquet_ids_lf_sha256"]:
+            raise JoinValidationError(
+                f"Model {side} parquet_ids_lf_sha256 disagrees with verified Dev parquet"
+            )
+        if prov.get("prompt_sha256") != EXPECTED_PROMPT_SHA256:
+            raise JoinValidationError(f"Model {side} prompt_sha256 drifted from pinned prompt")
+        if prov.get("config_sha256") != EXPECTED_DEV_PAIR_CONFIG_SHA256:
+            raise JoinValidationError(f"Model {side} config_sha256 disagrees with pinned expected config SHA")
+        if prov.get("source_code_sha256") != actual_source_code_sha:
+            raise JoinValidationError(f"Model {side} source_code_sha256 disagrees with actual LF-normalized code lock")
+        if prov.get("pair_manifest_sha256") != expected_pair_man["manifest_sha256"]:
+            raise JoinValidationError(
+                f"Model {side} pair_manifest_sha256 disagrees with recomputed deterministic pair digest"
+            )
+        if prov.get("model_manifest_sha256") != expected_model_mans[expected_model_id]["model_manifest_sha256"]:
+            raise JoinValidationError(
+                f"Model {side} model_manifest_sha256 disagrees with recomputed deterministic model digest"
+            )
+        if prov.get("gpu") != DEV_PAIR_GPU:
+            raise JoinValidationError(f"Model {side} gpu must be {DEV_PAIR_GPU!r}, got {prov.get('gpu')!r}")
+        assert_l4_gpu_name(str(prov.get("gpu_device_name") or ""))
+        if prov.get("max_new_tokens") != DEV_PAIR_MAX_NEW_TOKENS:
+            raise JoinValidationError(
+                f"Model {side} max_new_tokens must be {DEV_PAIR_MAX_NEW_TOKENS}, got {prov.get('max_new_tokens')!r}"
+            )
+        if prov.get("seed") != DEV_PAIR_SEED:
+            raise JoinValidationError(f"Model {side} seed must be {DEV_PAIR_SEED}, got {prov.get('seed')!r}")
+        if prov.get("decoding") != DEV_PAIR_DECODING:
+            raise JoinValidationError(f"Model {side} decoding settings drifted from pinned recipe")
+        if prov.get("prediction_ordered_ids_sha256") != expected_full_ordered_ids_sha256:
+            raise JoinValidationError(
+                f"Model {side} prediction_ordered_ids_sha256 disagrees with deterministic baseline Dev order"
+            )
+
+    preds_a, pred_a_order_sha = _load_predictions_map(pred_a_path)
+    preds_b, pred_b_order_sha = _load_predictions_map(pred_b_path)
+    if pred_a_order_sha != expected_full_ordered_ids_sha256:
+        raise JoinValidationError("Model A prediction file ID order disagrees with deterministic Dev order")
+    if pred_b_order_sha != expected_full_ordered_ids_sha256:
+        raise JoinValidationError("Model B prediction file ID order disagrees with deterministic Dev order")
+
     neon_map, neon_meta = load_and_validate_neon_jsonl(neon_jsonl_path)
 
     scores_a_map = {row["id"]: row for row in scores_a_doc["per_id"]}
@@ -716,8 +797,14 @@ def run_paired_analysis(
         f1_a = float(sa["bert_score_f1"])
         f1_b = float(sb["bert_score_f1"])
         delta = f1_b - f1_a
-        if not (math.isfinite(f1_a) and math.isfinite(f1_b) and math.isfinite(delta)):
-            raise JoinValidationError("Non-finite F1 score encountered during join")
+        if not (
+            math.isfinite(f1_a)
+            and math.isfinite(f1_b)
+            and math.isfinite(delta)
+            and -METRIC_FLOAT32_EPS <= f1_a <= 1.0 + METRIC_FLOAT32_EPS
+            and -METRIC_FLOAT32_EPS <= f1_b <= 1.0 + METRIC_FLOAT32_EPS
+        ):
+            raise JoinValidationError("Non-finite or out-of-range F1 score encountered during join")
         neon_rec = neon_map[sample_id]
         joined.append(
             {
@@ -798,7 +885,6 @@ def run_paired_analysis(
     plots_dir = out / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Joined per-ID CSV & JSON (without leaking raw sample content to stdout).
     joined_flat = [
         {
             "id": r["id"],
@@ -833,7 +919,6 @@ def run_paired_analysis(
     atomic_write(out / "joined_per_id.csv", joined_csv_buf.getvalue())
     atomic_json(out / "joined_per_id.json", joined_flat)
 
-    # 2. Stratified CSV.
     strat_fields = (
         "axis",
         "label",
@@ -856,7 +941,6 @@ def run_paired_analysis(
     s_writer.writerows(all_stratified_rows)
     atomic_write(out / "stratified_metrics.csv", strat_buf.getvalue())
 
-    # 3. Required-claims human review sheet (CSV + JSON).
     review_fields = list(review_rows[0].keys())
     rev_buf = io.StringIO(newline="")
     r_writer = csv.DictWriter(rev_buf, fieldnames=review_fields)
@@ -881,7 +965,6 @@ def run_paired_analysis(
         },
     )
 
-    # 4. Simple deterministic SVG plots.
     plot_files = {
         "paired_f1_scatter": plots_dir / "paired_f1_scatter.svg",
         "paired_delta_f1_hist": plots_dir / "paired_delta_f1_hist.svg",
@@ -915,10 +998,10 @@ def run_paired_analysis(
         ),
     )
 
-    # 5. Summary JSON.
     summary = {
         "schema_version": ANALYSIS_SCHEMA_VERSION,
         "split": DEV_PAIR_SPLIT,
+        "stage": "full-dev",
         "machine_provisional": True,
         "machine_provisional_notice": (
             "Neon Pass A/B labels and weak-cutoff triage buckets are machine-provisional only; "
@@ -945,11 +1028,11 @@ def run_paired_analysis(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--parquet", type=Path, required=True, help="Dev English parquet.")
-    parser.add_argument("--pred-a", type=Path, required=True, help="Model A predictions JSON.")
-    parser.add_argument("--scores-a", type=Path, required=True, help="Model A per-ID scores JSON.")
-    parser.add_argument("--pred-b", type=Path, required=True, help="Model B predictions JSON.")
-    parser.add_argument("--scores-b", type=Path, required=True, help="Model B per-ID scores JSON.")
+    parser.add_argument("--parquet", type=Path, required=True, help="Verified Dev English parquet.")
+    parser.add_argument("--pred-a", type=Path, required=True, help="Model A full-dev predictions JSON.")
+    parser.add_argument("--scores-a", type=Path, required=True, help="Model A full-dev per-ID scores JSON.")
+    parser.add_argument("--pred-b", type=Path, required=True, help="Model B full-dev predictions JSON.")
+    parser.add_argument("--scores-b", type=Path, required=True, help="Model B full-dev per-ID scores JSON.")
     parser.add_argument("--neon-jsonl", type=Path, required=True, help="Neon dev1000.jsonl.")
     parser.add_argument(
         "--weak-cutoff",
@@ -958,9 +1041,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Explicit user-supplied F1 cutoff in [0.0, 1.0] for triage-only weak buckets.",
     )
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--model-a-label", default="Qwen/Qwen3-VL-4B-Instruct")
-    parser.add_argument("--model-b-label", default="Qwen/Qwen3.6-27B")
-    parser.add_argument("--allow-synthetic-parquet", action="store_true", help="Offline test only.")
+    parser.add_argument("--model-a-label", default=EXPECTED_MODEL_A_ID)
+    parser.add_argument("--model-b-label", default=EXPECTED_MODEL_B_ID)
 
     args = parser.parse_args(argv)
     summary = run_paired_analysis(
@@ -974,9 +1056,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         output_dir=args.output_dir,
         model_a_label=args.model_a_label,
         model_b_label=args.model_b_label,
-        expected_parquet_sha256=None if args.allow_synthetic_parquet else DEV_PARQUET_SHA256,
-        expected_ids_lf_sha256=None if args.allow_synthetic_parquet else DEV_IDS_LF_SHA256,
-        expected_row_count=None if args.allow_synthetic_parquet else DEV_ROW_COUNT,
+        expected_parquet_sha256=DEV_PARQUET_SHA256,
+        expected_ids_lf_sha256=DEV_IDS_LF_SHA256,
+        expected_row_count=DEV_ROW_COUNT,
+        expected_official_revision=OFFICIAL_REVISION,
     )
     # Print ONLY aggregate summary & paths — never raw sample contents.
     print(

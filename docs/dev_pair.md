@@ -1,5 +1,7 @@
 # Dev-Only Paired L4 Evaluation & Error-Analysis Runbook
 
+**Live execution requires approval.** See [verification history](plans/active/2027-01-02-dev-pair.md#review-and-resume) before running. Use the local ZIP built from the reviewed commit. Keep the original bundle and manifest from `271ae5f61` separate. They predate the inference source lock. Start a new output directory when changing the inference code or recipe.
+
 This runbook documents the offline-tested **Dev-only** paired evaluation pipeline for comparing the two fixed L4 models (`Qwen/Qwen3-VL-4B-Instruct` and `Qwen/Qwen3.6-27B`) on the 1,000-item English MENA Dev split, followed by separate CPU per-ID BERTScore F1 scoring and strict ID-level paired analysis against Neon `dev1000.jsonl`.
 
 ## 1. Fixed Pins, Scope, and Boundaries
@@ -35,30 +37,30 @@ This runbook documents the offline-tested **Dev-only** paired evaluation pipelin
 From the repository root, reproduce the input lock without running a model. Compare the digests against the [dated plan](plans/active/2027-01-02-dev-pair.md).
 
 ```powershell
-python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/manifest.json
+python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/fixed-manifest.json
 ```
 
 From the repository root, build a verified code-only bundle (excludes `data/`, `results/`, checkpoints, credentials, and `.git/`):
 
 ```powershell
-python -m src.dev_pair_runner package-zip --output mmqa_dev_pair_source.zip
+python -m src.dev_pair_runner package-zip --output results/dev_pair/mmqa_dev_pair_source.zip
 ```
 
-Upload `mmqa_dev_pair_source.zip` to Google Drive at `/MyDrive/MMCultureQA_DevPair/mmqa_dev_pair_source.zip` and open `notebooks/06_dev_pair_L4.ipynb` in Colab with an **L4 GPU** runtime.
+After approval, upload `results/dev_pair/mmqa_dev_pair_source.zip` to Google Drive at `/MyDrive/MMCultureQA_DevPair/mmqa_dev_pair_source.zip` and open `notebooks/06_dev_pair_L4.ipynb` in Colab with an **L4 GPU** runtime.
 
 ---
 
 ## 3. Run Paired Inference on Colab L4 (Explicit Opt-In)
 
-1. In `notebooks/06_dev_pair_L4.ipynb`, keep `SOURCE_MODE = "local_zip"` and `WORKFLOW_MODE = "smoke_then_full"`.
+1. In `notebooks/06_dev_pair_L4.ipynb`, check `LOCAL_SOURCE_ZIP` and keep `WORKFLOW_MODE = "smoke_then_full"`. The notebook only accepts a local bundle. Compare the printed source digest with the offline manifest.
 2. Explicitly set `ALLOW_COLAB_LIVE_RUN = True` in Cell 1 (defaults to `False` to prevent accidental runs).
 3. Run Cells 1–4. For each model, the notebook:
    - Installs pinned baseline dependencies from `requirements.txt`.
    - Prepares only the `dev` split and checks both exact Dev parquet SHA-256 hashes.
    - Enforces `manifest.json`, `config_sha256`, and `prompt_sha256` on Drive (refusing to resume across drifted settings).
-   - Runs `smoke` (20) in an isolated subprocess, verifies 20/20 completion and coverage, and stops if `smoke` fails.
+   - Runs `smoke` (20) in an isolated subprocess, verifies the actual L4 and requires 20/20 nonempty answers. Any smoke error blocks automatic promotion for that run, even after a successful retry. Inspect the error journal before restarting. A blank smoke answer leaves that ID pending. The next attempt reuses successful checkpoints under the same lock.
    - Automatically launches `full-dev` (1,000) in a fresh isolated subprocess, reusing the 20 checkpoints and performing only 980 new calls.
-   - Appends durable per-sample records (`predictions.jsonl`) and failure logs (`errors.jsonl`) with CUDA-synchronized latency and peak allocated/reserved VRAM (`telemetry_*.json`).
+   - Appends durable per-sample records (`predictions.jsonl`) with CUDA-synchronized latency and peak allocated/reserved VRAM. Inspect failures in `errors.jsonl` and stage totals in `telemetry_*.json`. The two stages share a model cache within the same run.
    - Atomically exports `predictions/prediction_<slug>_dev_full-dev_L4_128.json` and `.manifest.json`.
 
 Direct CLI equivalent (only on an L4 machine with explicit opt-in):

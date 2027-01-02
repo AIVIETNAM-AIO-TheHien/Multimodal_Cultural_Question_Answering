@@ -2,8 +2,10 @@
 
 Reuses src.data_loader.PROMPT, src.data_loader.load_image, src.model_loader.load_model,
 and src.model_loader.generate exactly. Writes durable per-sample checkpoints and a
-separate error journal, tracks CUDA-synchronized latency and peak VRAM, rejects
-manifest/config/prompt drift and duplicates, and retries failed samples without
+separate error journal, tracks CUDA-synchronized latency and per-sample peak VRAM
+(retaining load/sample/overall maxima separately), enforces actual L4 GPU device and
+source-code/decoding hashes, rejects blank smoke answers (including legacy blank smoke
+records) without persisting them as successes, and retries failed samples without
 duplicating already-succeeded checkpoints.
 """
 
@@ -16,25 +18,35 @@ import json
 import math
 import os
 import statistics
-import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .artifacts import append_record, atomic_json
+from .artifacts import append_record, atomic_json, atomic_write
 from .data_loader import PROMPT, SEED, load_image
 from .dev_pair_manifest import (
+    DEV_PAIR_COMPUTE_DTYPE,
+    DEV_PAIR_DECODING,
+    DEV_PAIR_GPU,
     DEV_PAIR_MAX_NEW_TOKENS,
+    DEV_PAIR_PRECISION,
     DEV_PAIR_SEED,
     DEV_PAIR_SPLIT,
     PROMPT_SHA256,
+    REPO_ROOT,
     ManifestDriftError,
     assert_dev_only_split,
     assert_dev_only_stage,
+    assert_l4_gpu_name,
+    compute_source_code_sha256,
     enforce_manifest,
     strict_json_loads,
     validate_inference_samples_no_leakage,
 )
+
+
+class BlankSmokeAnswerError(ValueError):
+    """Raised when a smoke sample returns an empty/whitespace-only answer."""
 
 
 def _utc_now() -> str:
@@ -105,6 +117,13 @@ def load_checkpoint_journal(
     return records
 
 
+def _rewrite_journal_atomically(path: Path, records: dict[str, dict[str, Any]]) -> None:
+    payload = "".join(
+        json.dumps(rec, ensure_ascii=False) + "\n" for rec in records.values()
+    )
+    atomic_write(path, payload)
+
+
 def _append_error_journal(path: Path, record: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as stream:
@@ -128,9 +147,13 @@ def _default_runtime_backend() -> dict[str, Callable[..., Any]]:
 
     from .model_loader import generate, load_model
 
-    def ensure_single_gpu() -> None:
+    def ensure_single_gpu() -> dict[str, Any]:
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError("Exactly one CUDA GPU must be visible to the isolated worker")
+        gpu_name = assert_l4_gpu_name(torch.cuda.get_device_name(0))
+        props = torch.cuda.get_device_properties(0)
+        total_gib = round(props.total_memory / 2**30, 2)
+        return {"gpu_device_name": gpu_name, "gpu_total_gib": total_gib}
 
     def sync_device() -> None:
         if torch.cuda.is_available():
@@ -190,9 +213,27 @@ def run_worker_request(
         request["model_manifest"],
         model_level=True,
     )
-    spec = model_manifest["model"]
-    model_manifest_sha256 = model_manifest["model_manifest_sha256"]
+    if model_manifest.get("decoding") != DEV_PAIR_DECODING:
+        raise ManifestDriftError("Worker model manifest decoding settings drifted")
 
+    expected_code_sha = compute_source_code_sha256(REPO_ROOT)
+    if model_manifest.get("source_code_sha256") != expected_code_sha:
+        raise ManifestDriftError(
+            f"Source code hash drift in worker: manifest={model_manifest.get('source_code_sha256')!r}, "
+            f"runtime={expected_code_sha!r}"
+        )
+
+    spec = model_manifest["model"]
+    if (
+        spec.get("gpu") != DEV_PAIR_GPU
+        or spec.get("dtype") != DEV_PAIR_COMPUTE_DTYPE
+        or spec.get("precision") != DEV_PAIR_PRECISION
+    ):
+        raise ManifestDriftError(
+            f"Worker spec drifted from L4/bf16/nf4: {spec.get('gpu')}/{spec.get('dtype')}/{spec.get('precision')}"
+        )
+
+    model_manifest_sha256 = model_manifest["model_manifest_sha256"]
     samples = list(request["samples"])
     validate_inference_samples_no_leakage(samples)
     valid_ids = set(request["valid_ids"])
@@ -200,6 +241,7 @@ def run_worker_request(
     if not set(target_ids).issubset(valid_ids):
         raise ManifestDriftError("Worker request samples contain IDs outside manifest valid_ids")
 
+    require_nonempty_smoke = bool(request.get("require_nonempty_smoke", True))
     journal_path = model_dir / "predictions.jsonl"
     errors_path = model_dir / "errors.jsonl"
     telemetry_path = model_dir / f"telemetry_{stage}.json"
@@ -212,6 +254,40 @@ def run_worker_request(
         expected_model_id=spec["id"],
         expected_model_revision=spec["revision"],
     )
+
+    # Handle legacy blank smoke records already persisted in predictions.jsonl:
+    # keep ONLY non-blank valid checkpoints (e.g. 19/20) and prune blank smoke rows so
+    # retrying the failed smoke ID never creates a duplicate ID.
+    legacy_blank_pruned_ids: list[str] = []
+    if stage == "smoke" and require_nonempty_smoke:
+        target_id_set = set(target_ids)
+        legacy_blank_pruned_ids = [
+            sid for sid in target_ids if sid in known and not known[sid]["answer"].strip()
+        ]
+        if legacy_blank_pruned_ids:
+            for sid in legacy_blank_pruned_ids:
+                del known[sid]
+                _append_error_journal(
+                    errors_path,
+                    {
+                        "id": sid,
+                        "status": "legacy_blank_smoke_pruned",
+                        "phase": "resume_validation",
+                        "attempt": 0,
+                        "elapsed_ms": 0.0,
+                        "error_type": "BlankSmokeAnswerError",
+                        "error": "Pruned legacy blank smoke checkpoint before retry",
+                        "sample_peak_allocated_gib": 0.0,
+                        "sample_peak_reserved_gib": 0.0,
+                        "model_manifest_sha256": model_manifest_sha256,
+                        "model_id": spec["id"],
+                        "timestamp_utc": _utc_now(),
+                    },
+                )
+            _rewrite_journal_atomically(journal_path, known)
+            # Ensure target_id_set check stays consistent
+            assert all(sid not in known for sid in legacy_blank_pruned_ids if sid in target_id_set)
+
     remaining = [row for row in samples if row["id"] not in known]
     reused_count = len(samples) - len(remaining)
     max_sample_retries = int(request.get("max_sample_retries", 1))
@@ -229,18 +305,27 @@ def run_worker_request(
         "stage": stage,
         "model_id": spec["id"],
         "model_revision": spec["revision"],
+        "gpu_target": DEV_PAIR_GPU,
+        "gpu_device_name": prior_telemetry.get("gpu_device_name"),
+        "gpu_total_gib": prior_telemetry.get("gpu_total_gib"),
         "precision": spec["precision"],
         "compute_dtype": spec["dtype"],
         "max_new_tokens": DEV_PAIR_MAX_NEW_TOKENS,
         "seed": DEV_PAIR_SEED,
+        "decoding": model_manifest["decoding"],
         "pair_manifest_sha256": model_manifest["pair_manifest_sha256"],
         "model_manifest_sha256": model_manifest_sha256,
         "config_sha256": model_manifest["config_sha256"],
         "prompt_sha256": model_manifest["prompt_sha256"],
+        "source_code_sha256": model_manifest["source_code_sha256"],
         "expected": len(samples),
         "reused_checkpoint_count": reused_count,
+        "legacy_blank_pruned_ids": legacy_blank_pruned_ids,
         "new_calls_this_run": 0,
         "retry_attempts_this_run": 0,
+        "smoke_error_events": 0,
+        "had_smoke_error_this_run": False,
+        "blank_failed_ids": [],
         "failed_ids": [],
         "failures": [],
         "cuda_synchronized": True,
@@ -268,6 +353,7 @@ def run_worker_request(
                 "stage": stage,
                 "model_id": spec["id"],
                 "model_manifest_sha256": model_manifest_sha256,
+                "source_code_sha256": model_manifest["source_code_sha256"],
                 "completed_stage_count": stage_done,
                 "expected_stage_count": len(samples),
                 "remaining_stage_count": len(samples) - stage_done,
@@ -284,7 +370,7 @@ def run_worker_request(
         evidence.update(
             status="complete",
             completed=len(selected_records),
-            coverage=nonempty / len(selected_records),
+            coverage=nonempty / len(samples) if samples else 0.0,
             empty_answer_count=len(selected_records) - nonempty,
             **_summarize_latencies(selected_records),
             updated_utc=_utc_now(),
@@ -308,7 +394,15 @@ def run_worker_request(
     last_completed_id: str | None = None
 
     try:
-        backend["ensure_single_gpu"]()
+        gpu_meta = backend["ensure_single_gpu"]()
+        if isinstance(gpu_meta, Mapping):
+            gpu_name = assert_l4_gpu_name(str(gpu_meta.get("gpu_device_name", "")))
+            evidence["gpu_device_name"] = gpu_name
+            if gpu_meta.get("gpu_total_gib") is not None:
+                evidence["gpu_total_gib"] = float(gpu_meta["gpu_total_gib"])
+        elif runtime_backend is None:
+            raise ManifestDriftError("GPU verification did not return L4 device metadata")
+
         backend["set_seed"](DEV_PAIR_SEED)
         backend["reset_peak"]()
         print(
@@ -347,6 +441,7 @@ def run_worker_request(
                     raise ManifestDriftError("Duplicate ID encountered during worker loop")
                 succeeded = False
                 last_failure_entry: dict[str, Any] | None = None
+                last_failure_was_blank = False
                 for attempt in range(1, max_sample_retries + 2):
                     if attempt > 1:
                         evidence["retry_attempts_this_run"] += 1
@@ -384,6 +479,11 @@ def run_worker_request(
                             raise TypeError(f"generate() returned non-string type {type(answer).__name__}")
                         if not math.isfinite(latency_ms) or latency_ms < 0:
                             raise ValueError("Non-finite or negative sample latency")
+                        if stage == "smoke" and require_nonempty_smoke and not answer.strip():
+                            raise BlankSmokeAnswerError(
+                                "Smoke sample returned blank answer; refusing to persist as checkpoint success"
+                            )
+
                         record = {
                             "id": active_id,
                             "status": "ok",
@@ -419,6 +519,8 @@ def run_worker_request(
                         evidence["peak_reserved_gib"] = round(
                             max(peak_res, evidence["peak_reserved_gib"]), 4
                         )
+                        if stage == "smoke":
+                            evidence["smoke_error_events"] += 1
                         _append_error_journal(
                             errors_path,
                             {
@@ -461,11 +563,15 @@ def run_worker_request(
                         evidence["peak_reserved_gib"] = round(
                             max(peak_res, evidence["peak_reserved_gib"]), 4
                         )
+                        is_blank = isinstance(exc, BlankSmokeAnswerError)
+                        err_status = "blank_answer" if is_blank else "failed"
+                        if stage == "smoke":
+                            evidence["smoke_error_events"] += 1
                         _append_error_journal(
                             errors_path,
                             {
                                 "id": active_id,
-                                "status": "failed",
+                                "status": err_status,
                                 "phase": phase,
                                 "attempt": attempt,
                                 "elapsed_ms": elapsed_ms,
@@ -478,9 +584,10 @@ def run_worker_request(
                                 "timestamp_utc": _utc_now(),
                             },
                         )
+                        last_failure_was_blank = is_blank
                         last_failure_entry = {
                             "id": active_id,
-                            "status": "failed",
+                            "status": err_status,
                             "elapsed_ms": elapsed_ms,
                             "attempt": attempt,
                             "error_type": type(exc).__name__,
@@ -491,6 +598,8 @@ def run_worker_request(
                             break
                 if not succeeded:
                     evidence["failed_ids"].append(active_id)
+                    if last_failure_was_blank:
+                        evidence["blank_failed_ids"].append(active_id)
                     if last_failure_entry is not None:
                         evidence["failures"].append(last_failure_entry)
                     _write_checkpoint_state(last_completed_id)
@@ -504,25 +613,36 @@ def run_worker_request(
                     )
 
         if evidence["failed_ids"]:
-            evidence["status"] = "partial_with_errors"
-            evidence["error"] = f"{len(evidence['failed_ids'])} sample(s) failed after retries"
+            if len(evidence["blank_failed_ids"]) == len(evidence["failed_ids"]):
+                evidence["status"] = "smoke_blank_answer"
+                evidence["error"] = (
+                    f"{len(evidence['blank_failed_ids'])} smoke sample(s) returned blank answer(s) "
+                    "and were not persisted as successes"
+                )
+            else:
+                evidence["status"] = "partial_with_errors"
+                evidence["error"] = f"{len(evidence['failed_ids'])} sample(s) failed after retries"
         else:
             evidence["status"] = "complete"
     except oom_error_type as exc:
         evidence["status"] = "oom"
         evidence["error"] = f"{phase}: {type(exc).__name__}"
         if phase == "load":
+            if stage == "smoke":
+                evidence["smoke_error_events"] += 1
             peak_alloc, peak_res = backend["peak_memory_gib"]()
             _append_error_journal(
                 errors_path,
                 {
                     "id": active_id,
+                    "status": "oom",
                     "phase": phase,
                     "attempt": 1,
+                    "elapsed_ms": round((time.perf_counter() - start) * 1000.0, 3),
                     "error_type": type(exc).__name__,
                     "error": str(exc)[:500],
-                    "peak_allocated_gib": round(peak_alloc, 4),
-                    "peak_reserved_gib": round(peak_res, 4),
+                    "sample_peak_allocated_gib": round(peak_alloc, 4),
+                    "sample_peak_reserved_gib": round(peak_res, 4),
                     "model_manifest_sha256": model_manifest_sha256,
                     "model_id": spec["id"],
                     "timestamp_utc": _utc_now(),
@@ -531,17 +651,21 @@ def run_worker_request(
     except Exception as exc:
         evidence["status"] = "failed"
         evidence["error"] = f"{phase}: {type(exc).__name__}: {str(exc)[:300]}"
+        if stage == "smoke":
+            evidence["smoke_error_events"] += 1
         peak_alloc, peak_res = backend["peak_memory_gib"]()
         _append_error_journal(
             errors_path,
             {
                 "id": active_id,
+                "status": "failed",
                 "phase": phase,
                 "attempt": 1,
+                "elapsed_ms": round((time.perf_counter() - start) * 1000.0, 3),
                 "error_type": type(exc).__name__,
                 "error": str(exc)[:500],
-                "peak_allocated_gib": round(peak_alloc, 4),
-                "peak_reserved_gib": round(peak_res, 4),
+                "sample_peak_allocated_gib": round(peak_alloc, 4),
+                "sample_peak_reserved_gib": round(peak_res, 4),
                 "model_manifest_sha256": model_manifest_sha256,
                 "model_id": spec["id"],
                 "timestamp_utc": _utc_now(),
@@ -562,7 +686,18 @@ def run_worker_request(
         nonempty = sum(1 for r in selected_records if r["answer"].strip())
         evidence["completed"] = len(selected_records)
         evidence["coverage"] = nonempty / len(samples) if samples else 0.0
-        evidence["empty_answer_count"] = len(selected_records) - nonempty
+        # Preserve accurate empty_answer_count even when blank smoke answers are rejected from predictions.jsonl.
+        evidence["empty_answer_count"] = len(evidence["blank_failed_ids"]) + (
+            len(selected_records) - nonempty
+        )
+        if stage == "smoke":
+            evidence["had_smoke_error_this_run"] = bool(
+                evidence["smoke_error_events"] > 0
+                or evidence["retry_attempts_this_run"] > 0
+                or evidence["failed_ids"]
+                or evidence["failures"]
+                or evidence["status"] != "complete"
+            )
         evidence.update(_summarize_latencies(selected_records))
         evidence["updated_utc"] = _utc_now()
         del model, processor

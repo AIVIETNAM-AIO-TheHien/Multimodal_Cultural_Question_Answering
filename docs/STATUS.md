@@ -1,5 +1,7 @@
 # Current status
 
+**2027-01-02 ICT · Dev pair offline repair.** The initial `271ae5f61` failed independent review and 5 of 22 independent tests. The revised [Dev pair workflow](dev_pair.md) locks source, GPU, recipe and ordered IDs, and retries blank smoke records on resume. See [verification history](plans/active/2027-01-02-dev-pair.md#repair-verification). Live inference remains approval-gated. The earlier annotation snapshot below describes the separate Human Audit.
+
 Latest local annotation check on 2026-12-27 at `577f5dd` on `codex/mmqa-api-cost-pilot`. The [audit snapshot](#human-audit-progress) records progress in one local database. Check the app before resuming. Other rows retain their own verification dates. **Implemented** means the mechanism exists. **Tested** names the check performed. **Completed** applies to the named run or deliverable. **Proposed** work still needs execution evidence.
 
 | Work | State and evidence | Limit of the claim |

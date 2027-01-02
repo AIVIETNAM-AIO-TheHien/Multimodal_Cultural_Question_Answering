@@ -77,8 +77,62 @@ if PROMPT_SHA256 != EXPECTED_PROMPT_SHA256:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEV_PAIR_CONFIG = REPO_ROOT / "configs" / "dev_pair_l4.yaml"
 
+EXPECTED_DEV_PAIR_CONFIG_SHA256 = (
+    "880209f20dbbe68095710cbb4d5f6789e59bd598e3777c7c694857ffbf6264d0"
+)
+
+PINNED_DEV_PAIR_MODELS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "Qwen/Qwen3-VL-4B-Instruct",
+        "slug": "Qwen3-VL-4B-Instruct",
+        "source_config": "configs/t4.yaml",
+        "revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+        "family": "qwen",
+        "parameter_billions": 4.438,
+        "precision": "nf4",
+        "dtype": "bf16",
+        "gpu": "L4",
+    },
+    {
+        "id": "Qwen/Qwen3.6-27B",
+        "slug": "Qwen3.6-27B",
+        "source_config": "configs/l4.yaml",
+        "revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+        "family": "qwen_hybrid",
+        "parameter_billions": 27.781,
+        "precision": "nf4",
+        "dtype": "bf16",
+        "gpu": "L4",
+    },
+)
+
+LOCKED_SOURCE_FILES: tuple[str, ...] = (
+    "src/artifacts.py",
+    "src/data_loader.py",
+    "src/evaluation.py",
+    "src/model_loader.py",
+    "src/worker_output.py",
+    "src/dev_pair_manifest.py",
+    "src/dev_pair_worker.py",
+    "src/dev_pair_runner.py",
+)
+
+DEV_PAIR_DECODING: dict[str, Any] = {
+    "sampling": DEV_PAIR_SAMPLING,
+    "do_sample": False,
+    "num_beams": 1,
+    "repetition_penalty": 1.0,
+    "max_new_tokens": DEV_PAIR_MAX_NEW_TOKENS,
+    "seed": DEV_PAIR_SEED,
+    "max_pixels": MAX_PIXELS,
+    "gpu": DEV_PAIR_GPU,
+    "compute_dtype": DEV_PAIR_COMPUTE_DTYPE,
+    "precision": DEV_PAIR_PRECISION,
+}
+
 _SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_L4_GPU_RE = re.compile(r"\bL4\b", re.IGNORECASE)
 
 
 class DevPairError(Exception):
@@ -126,6 +180,43 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def compute_source_code_sha256(repo_root: Path = REPO_ROOT) -> str:
+    """Compute portable LF-normalized SHA-256 lock across all core inference/pipeline sources."""
+    root = Path(repo_root)
+    digests: dict[str, str] = {}
+    for rel in LOCKED_SOURCE_FILES:
+        file_path = root / rel
+        if not file_path.is_file():
+            raise ManifestDriftError(f"Missing locked source file for code hash: {file_path}")
+        raw_text = file_path.read_bytes().decode("utf-8")
+        normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+        digests[rel] = sha256_text(normalized)
+    return sha256_text(canonical_json(digests))
+
+
+def assert_l4_gpu_name(gpu_name: str) -> str:
+    if not isinstance(gpu_name, str) or not _L4_GPU_RE.search(gpu_name):
+        raise ManifestDriftError(
+            f"Dev-pair pipeline requires an L4 GPU; observed device {gpu_name!r}"
+        )
+    return gpu_name.strip()
+
+
+def split_physical_jsonl_lines(path: Path) -> list[tuple[int, str]]:
+    """Split JSONL on physical LF/CRLF only so U+2028/U+2029 inside JSON strings stay intact."""
+    raw = Path(path).read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    lines: list[tuple[int, str]] = []
+    for line_no, chunk in enumerate(raw.split(b"\n"), start=1):
+        if chunk.endswith(b"\r"):
+            chunk = chunk[:-1]
+        text = chunk.decode("utf-8")
+        if text.strip():
+            lines.append((line_no, text))
+    return lines
 
 
 def sha256_ids_lf(ids: Sequence[str]) -> str:
@@ -542,7 +633,39 @@ def load_dev_pair_config(
     normalized = copy.deepcopy(cfg)
     normalized["models"] = resolved_models
     config_sha256 = sha256_text(canonical_json(normalized))
+    if config_sha256 != EXPECTED_DEV_PAIR_CONFIG_SHA256:
+        raise ManifestDriftError(
+            f"Normalized dev_pair config SHA-256 drifted: "
+            f"actual={config_sha256}, expected={EXPECTED_DEV_PAIR_CONFIG_SHA256}"
+        )
+    if tuple(resolved_models) != PINNED_DEV_PAIR_MODELS:
+        raise ManifestDriftError("Resolved model pins drifted from PINNED_DEV_PAIR_MODELS")
     return normalized, config_sha256
+
+
+def compute_expected_pair_and_model_manifests(
+    *,
+    full_ordered_ids: Sequence[str],
+    parquet_info: Mapping[str, Any],
+    smoke_count: int = DEV_PAIR_STAGES["smoke"],
+    repo_root: Path = REPO_ROOT,
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Recompute deterministic pair and per-model manifests without requiring PyYAML."""
+    source_sha = compute_source_code_sha256(repo_root)
+    pair_manifest = build_pair_manifest(
+        config={"models": copy.deepcopy(list(PINNED_DEV_PAIR_MODELS))},
+        config_sha256=EXPECTED_DEV_PAIR_CONFIG_SHA256,
+        full_ordered_ids=full_ordered_ids,
+        parquet_info=parquet_info,
+        smoke_count=smoke_count,
+        source_code_sha256=source_sha,
+        repo_root=repo_root,
+    )
+    model_manifests = {
+        spec["id"]: build_model_manifest(pair_manifest, spec)
+        for spec in PINNED_DEV_PAIR_MODELS
+    }
+    return pair_manifest, model_manifests
 
 
 def build_pair_manifest(
@@ -552,6 +675,8 @@ def build_pair_manifest(
     full_ordered_ids: Sequence[str],
     parquet_info: Mapping[str, Any],
     smoke_count: int = DEV_PAIR_STAGES["smoke"],
+    source_code_sha256: str | None = None,
+    repo_root: Path = REPO_ROOT,
 ) -> dict[str, Any]:
     """Build deterministic Dev-pair manifest shared across smoke (20) and full-dev (1000).
 
@@ -564,6 +689,11 @@ def build_pair_manifest(
         raise DataIntegrityError(
             f"Invalid smoke_count={smoke_count} for {len(ordered_list)} ordered Dev IDs"
         )
+    resolved_source_sha = (
+        source_code_sha256
+        if source_code_sha256 is not None
+        else compute_source_code_sha256(repo_root)
+    )
     smoke_ids = ordered_list[:smoke_count]
     body: dict[str, Any] = {
         "schema_version": DEV_PAIR_SCHEMA_VERSION,
@@ -589,7 +719,9 @@ def build_pair_manifest(
         "gpu": DEV_PAIR_GPU,
         "compute_dtype": DEV_PAIR_COMPUTE_DTYPE,
         "precision": DEV_PAIR_PRECISION,
+        "decoding": copy.deepcopy(DEV_PAIR_DECODING),
         "config_sha256": config_sha256,
+        "source_code_sha256": resolved_source_sha,
         "official_scorer_revision": OFFICIAL_REVISION,
         "models": copy.deepcopy(list(config["models"])),
     }
@@ -614,6 +746,8 @@ def build_model_manifest(pair_manifest: Mapping[str, Any], spec: Mapping[str, An
         "parquet_ids_lf_sha256": pair_manifest["parquet_ids_lf_sha256"],
         "prompt_sha256": pair_manifest["prompt_sha256"],
         "config_sha256": pair_manifest["config_sha256"],
+        "source_code_sha256": pair_manifest["source_code_sha256"],
+        "decoding": copy.deepcopy(pair_manifest["decoding"]),
         "max_new_tokens": pair_manifest["max_new_tokens"],
         "max_pixels": pair_manifest["max_pixels"],
         "seed": pair_manifest["seed"],
@@ -640,6 +774,11 @@ def verify_manifest_integrity(manifest: Mapping[str, Any]) -> None:
         raise ManifestDriftError("Manifest max_new_tokens drifted from 128")
     if manifest.get("seed") != DEV_PAIR_SEED:
         raise ManifestDriftError("Manifest seed drifted from 42")
+    if manifest.get("decoding") != DEV_PAIR_DECODING:
+        raise ManifestDriftError("Manifest decoding settings drifted from pinned L4 BF16 NF4 128-token recipe")
+    source_sha = manifest.get("source_code_sha256")
+    if not isinstance(source_sha, str) or not _SHA256_RE.fullmatch(source_sha):
+        raise ManifestDriftError("Manifest missing valid source_code_sha256")
     ordered_ids = manifest.get("ordered_ids")
     if not isinstance(ordered_ids, list) or len(ordered_ids) != manifest.get("full_count"):
         raise ManifestDriftError("Manifest ordered_ids length does not match full_count")
@@ -673,6 +812,11 @@ def verify_model_manifest_integrity(manifest: Mapping[str, Any]) -> None:
         raise ManifestDriftError("Model manifest max_new_tokens drifted from 128")
     if manifest.get("seed") != DEV_PAIR_SEED:
         raise ManifestDriftError("Model manifest seed drifted from 42")
+    if manifest.get("decoding") != DEV_PAIR_DECODING:
+        raise ManifestDriftError("Model manifest decoding settings drifted")
+    source_sha = manifest.get("source_code_sha256")
+    if not isinstance(source_sha, str) or not _SHA256_RE.fullmatch(source_sha):
+        raise ManifestDriftError("Model manifest missing valid source_code_sha256")
     recorded = manifest.get("model_manifest_sha256")
     if not isinstance(recorded, str) or not _SHA256_RE.fullmatch(recorded):
         raise ManifestDriftError("Model manifest missing valid model_manifest_sha256")
