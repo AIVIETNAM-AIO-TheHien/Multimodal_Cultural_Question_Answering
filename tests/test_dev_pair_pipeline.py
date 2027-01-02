@@ -1504,9 +1504,12 @@ def test_notebook_06_dev_pair_l4_structure_and_guards():
     for source in code_cells:
         ast.parse(source)
 
+    expected_zip_sha = "f13f6e151281ccb89c5c64c5d9bd1d5d843ddcdf30a346e7edb3cb3b9d0c91cf"
     joined_code = "\n".join(code_cells)
     assert "ALLOW_COLAB_LIVE_RUN = False" in joined_code
     assert "RUN_SEPARATE_CPU_SCORING = False" in joined_code
+    assert f'EXPECTED_ZIP_SHA256 = "{expected_zip_sha}"' in joined_code
+    assert "io.BytesIO(zip_bytes)" in joined_code
     assert "mmqa_dev_pair_8b_4b.zip" in joined_code
     assert "L4_128_8B_4B" in joined_code
     assert "/content/mmqa_dev_pair_8b_4b" in joined_code
@@ -1522,9 +1525,75 @@ def test_notebook_06_dev_pair_l4_structure_and_guards():
     assert "run_dev_pair(" in joined_code
     assert "run_isolated_cpu_scorer(" in joined_code
     assert "prepare_split(DATA_ROOT, \"dev\")" in joined_code
-    # No 27B, no git/push mode, no screening stage
+    # Exact release ZIP only — no misleading local rebuild instruction
+    assert "package-zip" not in raw_nb
     assert "27B" not in raw_nb
     assert "Qwen3.6" not in raw_nb
     assert "git_revision" not in joined_code
     assert "GIT_REVISION" not in joined_code
     assert "\"screening\"" not in joined_code
+
+    # Verify exact released local ZIP matches EXPECTED_ZIP_SHA256 if present
+    released_zip = REPO_ROOT / "results" / "dev_pair" / "qwen3vl_8b_4b" / "mmqa_dev_pair_8b_4b.zip"
+    if released_zip.is_file():
+        assert sha256_file(released_zip) == expected_zip_sha
+
+
+def test_notebook_06_rejects_altered_zip_before_extract_rmtree_or_pip_install(tmp_path, monkeypatch):
+    """Regression: altered ZIP MUST fail EXPECTED_ZIP_SHA256 check BEFORE rmtree, extraction, or pip install."""
+    import shutil
+    import subprocess
+    import sys
+    import types
+
+    nb_path = REPO_ROOT / "notebooks" / "06_dev_pair_L4.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    code_cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    cell1_src, cell2_src = code_cells[0], code_cells[1]
+
+    # Prepare an altered ZIP at DRIVE_ZIP and a pre-existing sentinel file inside TEAM_REPO
+    drive_zip = tmp_path / "drive" / "mmqa_dev_pair_8b_4b.zip"
+    drive_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(drive_zip, "w") as zf:
+        zf.writestr("requirements.txt", "malicious-pkg==9.9.9\n")
+        zf.writestr("bundle_manifest.json", json.dumps({"files": {"requirements.txt": "0" * 64}}))
+
+    runtime_dir = tmp_path / "runtime"
+    team_repo = runtime_dir / "team_repo"
+    team_repo.mkdir(parents=True, exist_ok=True)
+    sentinel = team_repo / "sentinel_must_survive.txt"
+    sentinel.write_text("intact", encoding="utf-8")
+
+    pip_calls: list = []
+    rmtree_calls: list = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pip_calls.append((a, kw)))
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **kw: rmtree_calls.append((a, kw)))
+
+    # Stub google.colab so Cell 2 runs completely offline
+    fake_google = types.ModuleType("google")
+    fake_colab = types.ModuleType("google.colab")
+    fake_drive = types.SimpleNamespace(mount=lambda _p: None)
+    fake_files = types.SimpleNamespace(upload=lambda: {})
+    fake_colab.drive = fake_drive
+    fake_colab.files = fake_files
+    fake_google.colab = fake_colab
+    monkeypatch.setitem(sys.modules, "google", fake_google)
+    monkeypatch.setitem(sys.modules, "google.colab", fake_colab)
+
+    ns: dict = {}
+    exec(compile(cell1_src, "cell1", "exec"), ns)
+    ns["ALLOW_COLAB_LIVE_RUN"] = True
+    ns["DRIVE_ZIP"] = drive_zip
+    ns["LOCAL_UPLOAD_ZIP"] = tmp_path / "local_missing.zip"
+    ns["DRIVE_RESULTS"] = tmp_path / "drive_results"
+    ns["RUNTIME"] = runtime_dir
+    ns["TEAM_REPO"] = team_repo
+
+    with pytest.raises(RuntimeError, match="Refusing untrusted or altered ZIP"):
+        exec(compile(cell2_src, "cell2", "exec"), ns)
+
+    # Altered ZIP rejected BEFORE rmtree, BEFORE extraction, and BEFORE pip install!
+    assert pip_calls == []
+    assert rmtree_calls == []
+    assert sentinel.is_file() and sentinel.read_text(encoding="utf-8") == "intact"
+    assert not (team_repo / "requirements.txt").exists()

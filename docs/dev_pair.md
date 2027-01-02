@@ -32,18 +32,18 @@ This runbook documents the offline-tested **Dev-only** paired evaluation pipelin
 
 ---
 
-## 2. Package Local Source Zip for Colab (No `git push` Needed)
+## 2. Verify the local Colab release
 
 From the repository root, reproduce the input lock without running a model. Compare the digests against the [dated plan](plans/active/2027-01-02-qwen3vl-8b-4b.md).
 
 ```powershell
-python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/qwen3vl_8b_4b/manifest.json
+python -m src.dev_pair_runner generate-manifest --data-root data/mmcqa --output results/dev_pair/qwen3vl_8b_4b/check-manifest.json
 ```
 
-From the repository root, build a verified code-only bundle (excludes `data/`, `results/`, checkpoints, credentials, and `.git/`):
+Check the original ZIP before uploading. Notebook 06 pins its exact bytes. Repacking changes timestamps and produces a different hash. Keep any future rebuild in a separate directory and review it before updating the notebook pin.
 
 ```powershell
-python -m src.dev_pair_runner package-zip --output results/dev_pair/qwen3vl_8b_4b/mmqa_dev_pair_8b_4b.zip
+Get-FileHash results/dev_pair/qwen3vl_8b_4b/mmqa_dev_pair_8b_4b.zip -Algorithm SHA256
 ```
 
 After approval, select an L4 runtime in [notebook 06](../notebooks/06_dev_pair_L4.ipynb). Use only `results/dev_pair/qwen3vl_8b_4b/mmqa_dev_pair_8b_4b.zip`. Upload it when prompted or place it in `MyDrive/MMCultureQA_DevPair/`. Allow Drive access for durable outputs. Copy the contents of `MyDrive/MMCultureQA_DevPair/L4_128_8B_4B/` to `results/dev_pair/qwen3vl_8b_4b/run/` for local scoring and analysis. Keep the journal and stage telemetry together.
