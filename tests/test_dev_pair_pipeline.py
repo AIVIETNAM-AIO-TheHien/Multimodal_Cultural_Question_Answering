@@ -18,6 +18,7 @@ from src.dev_pair_manifest import (
     DEV_IDS_LF_SHA256,
     DEV_PAIR_MAX_NEW_TOKENS,
     DEV_PARQUET_SHA256,
+    EXPECTED_DEV_PAIR_CONFIG_SHA256,
     EXPECTED_PROMPT_SHA256,
     PROMPT_SHA256,
     REPO_ROOT,
@@ -39,6 +40,7 @@ from src.dev_pair_manifest import (
     verify_dev_parquet,
 )
 from src.dev_pair_runner import (
+    DEFAULT_SOURCE_ZIP_NAME,
     OptInRequiredError,
     package_local_source_zip,
     run_dev_pair,
@@ -185,14 +187,21 @@ def test_config_pins_and_drift_rejection(tmp_path):
     assert len(cfg_sha) == 64
     assert [m["id"] for m in cfg["models"]] == [
         "Qwen/Qwen3-VL-4B-Instruct",
-        "Qwen/Qwen3.6-27B",
+        "Qwen/Qwen3-VL-8B-Instruct",
     ]
     assert cfg["models"][0]["revision"] == "ebb281ec70b05090aa6165b016eac8ec08e71b17"
-    assert cfg["models"][1]["revision"] == "1cda14dd71a3f47115850eb790f416f165da1cb5"
+    assert cfg["models"][1]["revision"] == "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
+    assert cfg["models"][1]["family"] == "qwen"
+    assert cfg["models"][1]["parameter_billions"] == 8.767
+    assert all(m["source_config"] == "configs/t4.yaml" for m in cfg["models"])
+    assert cfg_sha == EXPECTED_DEV_PAIR_CONFIG_SHA256
+    raw_cfg_text = DEFAULT_DEV_PAIR_CONFIG.read_text(encoding="utf-8")
+    assert "configs/l4.yaml" not in raw_cfg_text
+    assert "27B" not in raw_cfg_text
 
     bad_cfg = tmp_path / "bad_dev_pair.yaml"
-    bad_text = DEFAULT_DEV_PAIR_CONFIG.read_text(encoding="utf-8").replace(
-        "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+    bad_text = raw_cfg_text.replace(
+        "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
         "0" * 40,
     )
     bad_cfg.write_text(bad_text, encoding="utf-8")
@@ -339,8 +348,8 @@ def test_smoke_then_full_reuses_20_checkpoints_and_shared_cache_only_980_new_cal
     assert [(m, s) for m, s, _ in worker_invocations] == [
         ("Qwen/Qwen3-VL-4B-Instruct", "smoke"),
         ("Qwen/Qwen3-VL-4B-Instruct", "full-dev"),
-        ("Qwen/Qwen3.6-27B", "smoke"),
-        ("Qwen/Qwen3.6-27B", "full-dev"),
+        ("Qwen/Qwen3-VL-8B-Instruct", "smoke"),
+        ("Qwen/Qwen3-VL-8B-Instruct", "full-dev"),
     ]
     # Single runtime cache per model shared across smoke and full-dev (no repeat downloads)
     assert worker_invocations[0][2] == worker_invocations[1][2]
@@ -1359,16 +1368,21 @@ def test_zero_remaining_resume_fails_closed_without_bound_l4_telemetry_never_fab
         )
 
 
-def test_local_source_zip_package_unpack_and_code_hash_portability(tmp_path):
-    zip_path = tmp_path / "source.zip"
+def test_local_source_zip_package_unpack_old_zip_rejection_and_code_hash_portability(tmp_path):
+    assert DEFAULT_SOURCE_ZIP_NAME == "mmqa_dev_pair_8b_4b.zip"
+    zip_path = tmp_path / DEFAULT_SOURCE_ZIP_NAME
     info = package_local_source_zip(repo_root=REPO_ROOT, output_zip=zip_path)
     assert zip_path.is_file()
-    assert info["file_count"] >= 15
+    assert info["file_count"] == 17
     assert info["source_code_sha256"] == compute_source_code_sha256(REPO_ROOT)
+    assert info["config_sha256"] == EXPECTED_DEV_PAIR_CONFIG_SHA256
+    assert info["pair_models"] == ["Qwen/Qwen3-VL-4B-Instruct", "Qwen/Qwen3-VL-8B-Instruct"]
 
     with zipfile.ZipFile(zip_path, "r") as zf:
         names = set(zf.namelist())
+        assert "configs/t4.yaml" in names
         assert "configs/dev_pair_l4.yaml" in names
+        assert "configs/l4.yaml" not in names
         assert "src/dev_pair_runner.py" in names
         assert not any(n.startswith("data/") or n.startswith("results/") or ".git/" in n for n in names)
 
@@ -1383,6 +1397,20 @@ def test_local_source_zip_package_unpack_and_code_hash_portability(tmp_path):
     target_src.write_bytes(flipped)
     assert compute_source_code_sha256(dest) == info["source_code_sha256"]
 
+    # Old 27B/4B ZIP (old pair_models or old config_sha256) MUST be rejected!
+    old_zip = tmp_path / "mmqa_dev_pair_source.zip"
+    with zipfile.ZipFile(zip_path, "r") as zin, zipfile.ZipFile(old_zip, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "bundle_manifest.json":
+                bm = json.loads(data.decode("utf-8"))
+                bm["pair_models"] = ["Qwen/Qwen3-VL-4B-Instruct", "Qwen/Qwen3.6-27B"]
+                bm["config_sha256"] = "880209f20dbbe68095710cbb4d5f6789e59bd598e3777c7c694857ffbf6264d0"
+                data = (json.dumps(bm) + "\n").encode("utf-8")
+            zout.writestr(item, data)
+    with pytest.raises(ManifestDriftError, match="pair_models mismatch"):
+        unpack_local_source_zip(old_zip, tmp_path / "unpacked_old")
+
     tampered = tmp_path / "tampered.zip"
     with zipfile.ZipFile(zip_path, "r") as zin, zipfile.ZipFile(tampered, "w") as zout:
         for item in zin.infolist():
@@ -1394,10 +1422,82 @@ def test_local_source_zip_package_unpack_and_code_hash_portability(tmp_path):
         unpack_local_source_zip(tampered, tmp_path / "unpacked_bad")
 
 
+def test_old_27b_run_and_old_4b_control_checkpoints_refused(tmp_path):
+    """Migration lock: old 27B/4B run manifests AND old 4B control checkpoints MUST be refused."""
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    _, fsha, isha = _make_synthetic_dev_dataset(data_root, count=10, layout="repo")
+
+    call_log: list[dict] = []
+    backend = _make_fake_backend(call_log=call_log)
+
+    def ok_exec(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        ev = run_worker_request(req, runtime_backend=backend)
+        return 0 if ev["status"] == "complete" else 1
+
+    # Create a clean 8B/4B smoke run, then replace 4B control checkpoint's model_manifest_sha256 with an old 27B/4B digest.
+    first = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        worker_executor=ok_exec,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=10,
+        smoke_count_override=4,
+    )
+    assert first["status"] == "complete"
+
+    # Old 4B control checkpoint stamped with old 27B-pair model_manifest_sha256 MUST fail closed!
+    journal = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "predictions.jsonl"
+    recs = [json.loads(ln) for ln in journal.read_text(encoding="utf-8").splitlines()]
+    recs[0]["model_manifest_sha256"] = "9" * 64
+    journal.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    with pytest.raises(ManifestDriftError, match="model_manifest_sha256 drift"):
+        run_dev_pair(
+            data_root=data_root,
+            output_dir=out_dir,
+            mode="smoke",
+            models=["Qwen/Qwen3-VL-4B-Instruct"],
+            require_opt_in=True,
+            allow_live_run=True,
+            worker_executor=ok_exec,
+            expected_parquet_sha256=fsha,
+            expected_ids_lf_sha256=isha,
+            expected_row_count=10,
+            smoke_count_override=4,
+        )
+
+    # Pre-existing old 27B/4B top-level manifest in output_dir MUST fail closed before any worker runs!
+    old_release = REPO_ROOT / "results" / "dev_pair" / "release-manifest.json"
+    if old_release.is_file():
+        old_run_dir = tmp_path / "old_run_dir"
+        old_run_dir.mkdir(parents=True, exist_ok=True)
+        (old_run_dir / "manifest.json").write_text(old_release.read_text(encoding="utf-8"), encoding="utf-8")
+        with pytest.raises(ManifestDriftError):
+            run_dev_pair(
+                data_root=data_root,
+                output_dir=old_run_dir,
+                mode="smoke",
+                require_opt_in=True,
+                allow_live_run=True,
+                worker_executor=ok_exec,
+                expected_parquet_sha256=fsha,
+                expected_ids_lf_sha256=isha,
+                expected_row_count=10,
+                smoke_count_override=4,
+            )
+
+
 def test_notebook_06_dev_pair_l4_structure_and_guards():
     nb_path = REPO_ROOT / "notebooks" / "06_dev_pair_L4.ipynb"
     assert nb_path.is_file()
-    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    raw_nb = nb_path.read_text(encoding="utf-8")
+    nb = json.loads(raw_nb)
     assert nb["nbformat"] == 4
     code_cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     assert len(code_cells) >= 5
@@ -1406,13 +1506,25 @@ def test_notebook_06_dev_pair_l4_structure_and_guards():
 
     joined_code = "\n".join(code_cells)
     assert "ALLOW_COLAB_LIVE_RUN = False" in joined_code
-    assert "LOCAL_SOURCE_ZIP" in joined_code
+    assert "RUN_SEPARATE_CPU_SCORING = False" in joined_code
+    assert "mmqa_dev_pair_8b_4b.zip" in joined_code
+    assert "L4_128_8B_4B" in joined_code
+    assert "/content/mmqa_dev_pair_8b_4b" in joined_code
+    assert "Qwen/Qwen3-VL-4B-Instruct" in joined_code
+    assert "Qwen/Qwen3-VL-8B-Instruct" in joined_code
+    assert "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b" in joined_code
+    assert EXPECTED_DEV_PAIR_CONFIG_SHA256 in joined_code
+    assert "DRIVE_ZIP.is_file()" in joined_code
+    assert "LOCAL_UPLOAD_ZIP.is_file()" in joined_code
+    assert "files.upload()" in joined_code
     assert "WORKFLOW_MODE = \"smoke_then_full\"" in joined_code
     assert "compute_source_code_sha256" in joined_code
     assert "run_dev_pair(" in joined_code
     assert "run_isolated_cpu_scorer(" in joined_code
     assert "prepare_split(DATA_ROOT, \"dev\")" in joined_code
-    # Obsolete Git source mode and screening stage must not appear
+    # No 27B, no git/push mode, no screening stage
+    assert "27B" not in raw_nb
+    assert "Qwen3.6" not in raw_nb
     assert "git_revision" not in joined_code
     assert "GIT_REVISION" not in joined_code
     assert "\"screening\"" not in joined_code

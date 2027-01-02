@@ -366,9 +366,9 @@ def test_cpu_scorer_float32_epsilon_exact_match_locks_and_rehashed_f1_1_5(tmp_pa
         ("Qwen/Qwen3-VL-4B-Instruct", "Q2?"): "alpha beta",  # exact match -> 1.0000001192092896
         ("Qwen/Qwen3-VL-4B-Instruct", "Q1?"): "   ",         # blank -> 0.0
         ("Qwen/Qwen3-VL-4B-Instruct", "Q3?"): "epsilon other",
-        ("Qwen/Qwen3.6-27B", "Q2?"): "alpha beta",
-        ("Qwen/Qwen3.6-27B", "Q1?"): "gamma delta",
-        ("Qwen/Qwen3.6-27B", "Q3?"): "epsilon zeta",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q2?"): "alpha beta",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q1?"): "gamma delta",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q3?"): "epsilon zeta",
     }
     parquet, p_sha, ids_sha, run_out, pair_summary = _run_synthetic_pair(tmp_path, items, answers, smoke_count=2)
     m_a = pair_summary["models"][0]["stages"]["full-dev"]
@@ -473,10 +473,10 @@ def test_end_to_end_worker_to_scorer_to_strict_analysis_and_all_regressions(tmp_
         ("Qwen/Qwen3-VL-4B-Instruct", "Q2?"): "",
         ("Qwen/Qwen3-VL-4B-Instruct", "Q3?"): "epsilon wrong",
         ("Qwen/Qwen3-VL-4B-Instruct", "Q4?"): "wrong wrong",
-        ("Qwen/Qwen3.6-27B", "Q1?"): "alpha wrong",
-        ("Qwen/Qwen3.6-27B", "Q2?"): "gamma delta",
-        ("Qwen/Qwen3.6-27B", "Q3?"): "epsilon zeta",
-        ("Qwen/Qwen3.6-27B", "Q4?"): "nope nope",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q1?"): "alpha wrong",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q2?"): "gamma delta",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q3?"): "epsilon zeta",
+        ("Qwen/Qwen3-VL-8B-Instruct", "Q4?"): "nope nope",
     }
     parquet, p_sha, ids_sha, run_out, pair_summary = _run_synthetic_pair(tmp_path, items, answer_table, smoke_count=2)
 
@@ -513,14 +513,35 @@ def test_end_to_end_worker_to_scorer_to_strict_analysis_and_all_regressions(tmp_
         prediction_manifest_path=man_b,
         output_json=scores_b,
         stage="full-dev",
-        model_id="Qwen/Qwen3.6-27B",
-        model_revision="1cda14dd71a3f47115850eb790f416f165da1cb5",
+        model_id="Qwen/Qwen3-VL-8B-Instruct",
+        model_revision="0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
         expected_official_revision=fake_head,
         expected_parquet_sha256=p_sha,
         expected_ids_lf_sha256=ids_sha,
         expected_row_count=4,
         smoke_count_override=2,
     )
+
+    # Legacy 27B model_id in prediction manifest MUST be rejected by scorer!
+    old_27b_man = tmp_path / "old_27b.manifest.json"
+    d_27b = json.loads(man_b.read_text(encoding="utf-8"))
+    d_27b["model_id"] = "Qwen/Qwen3.6-27B"
+    d_27b["model_revision"] = "1cda14dd71a3f47115850eb790f416f165da1cb5"
+    old_27b_man.write_text(json.dumps(d_27b), encoding="utf-8")
+    with pytest.raises(ManifestDriftError, match="not a pinned dev_pair model"):
+        score_predictions_in_process(
+            official_dir=official_dir,
+            parquet_path=parquet,
+            prediction_path=pred_b,
+            prediction_manifest_path=old_27b_man,
+            output_json=tmp_path / "fail_27b.json",
+            stage="full-dev",
+            expected_official_revision=fake_head,
+            expected_parquet_sha256=p_sha,
+            expected_ids_lf_sha256=ids_sha,
+            expected_row_count=4,
+            smoke_count_override=2,
+        )
 
     neon_records = [
         _make_neon_record(
@@ -670,6 +691,23 @@ def test_end_to_end_worker_to_scorer_to_strict_analysis_and_all_regressions(tmp_
     assert overall["only_b_weak_n"] == 1
     assert overall["one_weak_n"] == 3
     assert overall["neither_weak_n"] == 0
+    assert summary["model_a"] == "Qwen/Qwen3-VL-4B-Instruct"
+    assert summary["model_b"] == "Qwen/Qwen3-VL-8B-Instruct"
+    assert "8B" in overall["delta_f1_definition"] and "4B" in overall["delta_f1_definition"]
+    # Explicit B minus A (8B - 4B) delta sign verification:
+    # dev_001: 8B=0.5, 4B=1.0 -> delta=-0.5 (4B better)
+    # dev_002: 8B=1.0, 4B=0.0 -> delta=+1.0 (8B better)
+    # dev_003: 8B=1.0, 4B=0.5 -> delta=+0.5 (8B better)
+    # dev_004: 8B=0.0, 4B=0.0 -> delta=0.0  (tie)
+    assert overall["b_better_count"] == 2
+    assert overall["a_better_count"] == 1
+    assert overall["tie_count"] == 1
+    joined_rows = json.loads((out_dir / "joined_per_id.json").read_text(encoding="utf-8"))
+    by_joined = {r["id"]: r for r in joined_rows}
+    assert by_joined["dev_001"]["delta_f1"] == pytest.approx(-0.5, abs=1e-5)
+    assert by_joined["dev_002"]["delta_f1"] == pytest.approx(1.0, abs=1e-5)
+    assert by_joined["dev_003"]["delta_f1"] == pytest.approx(0.5, abs=1e-5)
+    assert by_joined["dev_004"]["delta_f1"] == 0.0
     assert summary["provenance"]["scores_a"]["prompt_sha256"] == EXPECTED_PROMPT_SHA256
     assert summary["unattributed_counts"]["intent_secondary_null_count"] == 3
     assert summary["unattributed_counts"]["skills_empty_list_count"] == 1
@@ -678,6 +716,9 @@ def test_end_to_end_worker_to_scorer_to_strict_analysis_and_all_regressions(tmp_
     for rel_plot in summary["plots"].values():
         svg_text = (out_dir / rel_plot).read_text(encoding="utf-8")
         assert svg_text.startswith("<svg ") and "</svg>" in svg_text
+        assert "Qwen3-VL-8B-Instruct" in svg_text
+        assert "Qwen3-VL-4B-Instruct" in svg_text
+        assert "27B" not in svg_text
 
     with (out_dir / "human_review_required_claims.csv").open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))

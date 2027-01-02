@@ -1,17 +1,19 @@
 """Strict Dev-only paired join, stratified error analysis, SVG plots, and human review sheet.
 
-Strictly joins by exact sample ID across:
+Strictly joins by exact sample ID after frozen predictions and CPU scoring across:
   1. Dev parquet references (id, image, question, answer)
-  2. Model A full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3-VL-4B-Instruct)
-  3. Model B full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3.6-27B)
+  2. Model A (control) full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3-VL-4B-Instruct)
+  3. Model B (main) full-dev predictions + verified CPU per-ID BERTScore F1 JSON (Qwen/Qwen3-VL-8B-Instruct)
   4. Neon dev1000.jsonl (future file): parsed on physical LF/CRLF lines (U+2028/U+2029 safe),
      validated via strict annotation.store.load_protocol_snapshot() (unchanged 106c3938... pin)
      and annotation.store.validate_payload(), split=='dev', model=='gemini-4-neon-high',
      provenance object, pass_a/pass_b sample_id alignment and raw Windows CRLF indent=2 SHA-256.
 
+Paired delta is explicitly B minus A (8B - 4B: f1_b - f1_a).
 Fails closed on missing/extra/duplicate IDs, smoke metadata on full-dev analysis, wrong
-parquet/IDs digests, impossible metric values outside [0, 1], swapped/identical model sides,
-code/config/prompt/decoding/ordered-ID drift, schema errors, hash mismatches, or non-finite values.
+parquet/IDs digests, impossible metric values outside [0, 1] (beyond float32 epsilon),
+swapped/identical model sides, code/config/prompt/decoding/ordered-ID drift, schema errors,
+hash mismatches, or non-finite values.
 """
 
 from __future__ import annotations
@@ -72,8 +74,9 @@ from .evaluation import OFFICIAL_REVISION
 ANALYSIS_SCHEMA_VERSION = "dev_pair_analysis_v1"
 EXPECTED_MODEL_A_ID = "Qwen/Qwen3-VL-4B-Instruct"
 EXPECTED_MODEL_A_REVISION = "ebb281ec70b05090aa6165b016eac8ec08e71b17"
-EXPECTED_MODEL_B_ID = "Qwen/Qwen3.6-27B"
-EXPECTED_MODEL_B_REVISION = "1cda14dd71a3f47115850eb790f416f165da1cb5"
+EXPECTED_MODEL_B_ID = "Qwen/Qwen3-VL-8B-Instruct"
+EXPECTED_MODEL_B_REVISION = "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
+DELTA_F1_DEFINITION = "f1_b - f1_a (Qwen/Qwen3-VL-8B-Instruct - Qwen/Qwen3-VL-4B-Instruct)"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 NEON_REQUIRED_TOP_KEYS: frozenset[str] = frozenset(
@@ -560,7 +563,8 @@ def _svg_delta_histogram(joined: Sequence[Mapping[str, Any]], label_a: str, labe
         f'<text x="{pad_l - 8}" y="{pad_t + 10}" text-anchor="end" font-family="sans-serif" font-size="11">{max_c}</text>'
     )
     lines.append(
-        f'<text x="{pad_l + plot_w/2:.1f}" y="{h - 14}" text-anchor="middle" font-family="sans-serif" font-size="12">Delta BERTScore F1 (B - A)</text>'
+        f'<text x="{pad_l + plot_w/2:.1f}" y="{h - 14}" text-anchor="middle" font-family="sans-serif" font-size="12">'
+        f'Delta BERTScore F1 (B - A: 8B - 4B)</text>'
     )
     lines.append("</svg>\n")
     return "\n".join(lines)
@@ -832,6 +836,7 @@ def run_paired_analysis(
     ties = len(deltas) - b_better - a_better
     overall_stats = {
         **_compute_group_stats(joined),
+        "delta_f1_definition": DELTA_F1_DEFINITION,
         "std_delta_f1": round(statistics.pstdev(deltas), 6) if len(deltas) > 1 else 0.0,
         "b_better_count": b_better,
         "a_better_count": a_better,
@@ -1009,6 +1014,7 @@ def run_paired_analysis(
         ),
         "model_a": model_a_label,
         "model_b": model_b_label,
+        "delta_f1_definition": DELTA_F1_DEFINITION,
         "provenance": {
             "parquet": parquet_info,
             "scores_a": scores_a_doc["provenance"],

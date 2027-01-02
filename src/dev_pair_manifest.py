@@ -59,11 +59,11 @@ ALLOWED_INFERENCE_KEYS: frozenset[str] = frozenset({"id", "image", "question"})
 FORBIDDEN_SPLIT_TOKENS: tuple[str, ...] = ("devtest", "train")
 REQUIRED_MODEL_SOURCES: dict[str, str] = {
     "Qwen/Qwen3-VL-4B-Instruct": "configs/t4.yaml",
-    "Qwen/Qwen3.6-27B": "configs/l4.yaml",
+    "Qwen/Qwen3-VL-8B-Instruct": "configs/t4.yaml",
 }
 EXPECTED_MODEL_ORDER: tuple[str, ...] = (
     "Qwen/Qwen3-VL-4B-Instruct",
-    "Qwen/Qwen3.6-27B",
+    "Qwen/Qwen3-VL-8B-Instruct",
 )
 
 EXPECTED_PROMPT_SHA256 = (
@@ -78,7 +78,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEV_PAIR_CONFIG = REPO_ROOT / "configs" / "dev_pair_l4.yaml"
 
 EXPECTED_DEV_PAIR_CONFIG_SHA256 = (
-    "880209f20dbbe68095710cbb4d5f6789e59bd598e3777c7c694857ffbf6264d0"
+    "757a112a53c95ee62c83cb00d04a327052f4a3bed62324106c288692e447f24a"
 )
 
 PINNED_DEV_PAIR_MODELS: tuple[dict[str, Any], ...] = (
@@ -94,12 +94,12 @@ PINNED_DEV_PAIR_MODELS: tuple[dict[str, Any], ...] = (
         "gpu": "L4",
     },
     {
-        "id": "Qwen/Qwen3.6-27B",
-        "slug": "Qwen3.6-27B",
-        "source_config": "configs/l4.yaml",
-        "revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
-        "family": "qwen_hybrid",
-        "parameter_billions": 27.781,
+        "id": "Qwen/Qwen3-VL-8B-Instruct",
+        "slug": "Qwen3-VL-8B-Instruct",
+        "source_config": "configs/t4.yaml",
+        "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+        "family": "qwen",
+        "parameter_billions": 8.767,
         "precision": "nf4",
         "dtype": "bf16",
         "gpu": "L4",
@@ -517,7 +517,7 @@ def load_dev_pair_config(
     *,
     repo_root: Path = REPO_ROOT,
 ) -> tuple[dict[str, Any], str]:
-    """Load configs/dev_pair_l4.yaml and cross-verify model pins against configs/t4.yaml & configs/l4.yaml."""
+    """Load configs/dev_pair_l4.yaml and cross-verify model pins against configs/t4.yaml."""
     cfg = _load_yaml(Path(config_path))
     assert_dev_only_split(cfg.get("split", ""))
     if cfg.get("gpu") != DEV_PAIR_GPU:

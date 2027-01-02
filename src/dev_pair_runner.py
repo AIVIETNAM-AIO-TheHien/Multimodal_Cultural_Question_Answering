@@ -1,6 +1,6 @@
 """Orchestrator for the Dev-only paired L4 BF16 NF4 128-token pipeline.
 
-Workflow per fixed model (Qwen/Qwen3-VL-4B-Instruct, Qwen/Qwen3.6-27B):
+Workflow per fixed model (Qwen/Qwen3-VL-4B-Instruct control A, Qwen/Qwen3-VL-8B-Instruct main B):
 1. Run smoke (20 ordered Dev IDs) in an isolated model subprocess.
 2. Verify smoke completion (20/20 non-blank saved, zero smoke errors in the run,
    valid checkpoints, L4 GPU verified). Stop before full-dev if ANY smoke error
@@ -38,6 +38,8 @@ from .dev_pair_manifest import (
     DEV_PAIR_STAGES,
     DEV_PARQUET_SHA256,
     DEV_ROW_COUNT,
+    EXPECTED_DEV_PAIR_CONFIG_SHA256,
+    EXPECTED_MODEL_ORDER,
     PROMPT_SHA256,
     REPO_ROOT,
     DevPairError,
@@ -64,11 +66,11 @@ from .dev_pair_worker import load_checkpoint_journal
 from .worker_output import run_worker
 
 ALLOWED_WORKFLOW_MODES: tuple[str, ...] = ("smoke_then_full", "smoke")
+DEFAULT_SOURCE_ZIP_NAME: str = "mmqa_dev_pair_8b_4b.zip"
 
 _LOCAL_ZIP_INCLUDE_FILES: tuple[str, ...] = (
     "requirements.txt",
     "configs/t4.yaml",
-    "configs/l4.yaml",
     "configs/dev_pair_l4.yaml",
     "src/__init__.py",
     "src/artifacts.py",
@@ -97,16 +99,18 @@ def _utc_now() -> str:
 
 def package_local_source_zip(
     repo_root: Path = REPO_ROOT,
-    output_zip: Path = Path("mmqa_dev_pair_source.zip"),
+    output_zip: Path = Path(DEFAULT_SOURCE_ZIP_NAME),
 ) -> dict[str, Any]:
     """Package minimal code/config files into a verified local zip for Colab without git push.
 
-    Locks both per-file raw SHA-256 and portable LF-normalized source_code_sha256.
-    Excludes raw data, results, checkpoints, credentials, and .git history.
+    Locks per-file raw SHA-256, portable LF-normalized source_code_sha256, pinned pair
+    models (4B control A, 8B main B), and normalized config_sha256. Excludes configs/l4.yaml,
+    raw data, results, checkpoints, credentials, and .git history.
     """
     root = Path(repo_root).resolve()
     out = Path(output_zip).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
+    _, config_sha256 = load_dev_pair_config(root / "configs" / "dev_pair_l4.yaml", repo_root=root)
     source_code_sha256 = compute_source_code_sha256(root)
 
     file_hashes: dict[str, str] = {}
@@ -119,8 +123,10 @@ def package_local_source_zip(
             file_hashes[rel] = sha256_bytes(data)
             zf.writestr(rel, data)
         bundle_manifest = {
-            "schema_version": "dev_pair_source_bundle_v1",
+            "schema_version": "dev_pair_source_bundle_v2",
             "created_utc": _utc_now(),
+            "pair_models": list(EXPECTED_MODEL_ORDER),
+            "config_sha256": config_sha256,
             "file_count": len(file_hashes),
             "source_code_sha256": source_code_sha256,
             "files": file_hashes,
@@ -131,12 +137,14 @@ def package_local_source_zip(
         "zip_path": str(out),
         "zip_sha256": sha256_file(out),
         "source_code_sha256": source_code_sha256,
+        "config_sha256": config_sha256,
+        "pair_models": list(EXPECTED_MODEL_ORDER),
         "file_count": len(file_hashes),
     }
 
 
 def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
-    """Unpack a local source zip on Colab and verify file SHA-256s + source_code_sha256."""
+    """Unpack a local source zip on Colab and verify pair/config locks, file SHA-256s, and source_code_sha256."""
     archive = Path(zip_path)
     if not archive.is_file():
         raise FileNotFoundError(f"Local source zip not found: {archive}")
@@ -148,10 +156,22 @@ def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
         if "bundle_manifest.json" not in names:
             raise ManifestDriftError(f"{archive} is missing bundle_manifest.json")
         manifest = strict_json_loads(zf.read("bundle_manifest.json").decode("utf-8"))
+        if manifest.get("pair_models") != list(EXPECTED_MODEL_ORDER):
+            raise ManifestDriftError(
+                f"Source zip pair_models mismatch (refusing old/other pair bundle): "
+                f"actual={manifest.get('pair_models')!r}, expected={list(EXPECTED_MODEL_ORDER)!r}"
+            )
+        if manifest.get("config_sha256") != EXPECTED_DEV_PAIR_CONFIG_SHA256:
+            raise ManifestDriftError(
+                f"Source zip config_sha256 mismatch (refusing old/drifted bundle): "
+                f"actual={manifest.get('config_sha256')!r}, expected={EXPECTED_DEV_PAIR_CONFIG_SHA256!r}"
+            )
         files = manifest.get("files")
         expected_code_sha = manifest.get("source_code_sha256")
         if not isinstance(files, dict) or not files or not isinstance(expected_code_sha, str):
             raise ManifestDriftError(f"{archive} has invalid bundle_manifest.json")
+        if "configs/l4.yaml" in files or "configs/l4.yaml" in names:
+            raise ManifestDriftError(f"{archive} unexpectedly includes legacy configs/l4.yaml")
         for rel, expected_sha in files.items():
             rel_path = Path(rel)
             if rel_path.is_absolute() or ".." in rel_path.parts:
@@ -175,6 +195,7 @@ def unpack_local_source_zip(zip_path: Path, dest_dir: Path) -> Path:
         raise ManifestDriftError(
             f"Unpacked source_code_sha256 mismatch: actual={actual_code_sha}, expected={expected_code_sha}"
         )
+    load_dev_pair_config(target / "configs" / "dev_pair_l4.yaml", repo_root=target)
     return target
 
 
@@ -654,7 +675,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_zip = sub.add_parser("package-zip", help="Create local Colab source zip without git push.")
     p_zip.add_argument("--repo-root", type=Path, default=REPO_ROOT)
-    p_zip.add_argument("--output", type=Path, required=True)
+    p_zip.add_argument("--output", type=Path, default=Path(DEFAULT_SOURCE_ZIP_NAME))
 
     p_man = sub.add_parser("generate-manifest", help="Generate Dev manifest offline via projection only.")
     p_man.add_argument("--data-root", type=Path, required=True)
