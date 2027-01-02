@@ -1,6 +1,6 @@
 # Current status
 
-**2027-01-02 ICT · Dev Pair.** The active [Qwen3-VL 8B vs 4B experiment](plans/active/2027-01-02-qwen3vl-8b-4b.md) uses new locks and separate output paths. Live inference and scoring remain pending. The [previous 4B/27B workflow](plans/active/2027-01-02-dev-pair.md) passed offline review at `9bca3e2` with 22 project and 37 independent tests. Its approval does not transfer to the new pair. The earlier annotation snapshot below describes the separate Human Audit.
+**2027-01-02 ICT · Dev Pair.** The active [Qwen3-VL 8B vs 4B experiment](plans/active/2027-01-02-qwen3vl-8b-4b.md) passed offline review and isolated QA at `145a0ba` in round 2 (32 project and baseline tests, 9 extended L4 tests on CPU, 72 isolated checks). Use the exact ZIP in the plan. Live L4 inference and official scoring remain pending. The [previous 4B/27B workflow](plans/active/2027-01-02-dev-pair.md) passed offline review at `9bca3e2` with 22 project and 37 independent tests. Its approval does not transfer to the new pair. The earlier annotation snapshot below describes the separate Human Audit.
 
 Latest local annotation check on 2026-12-27 at `577f5dd` on `codex/mmqa-api-cost-pilot`. The [audit snapshot](#human-audit-progress) records progress in one local database. Check the app before resuming. Other rows retain their own verification dates. **Implemented** means the mechanism exists. **Tested** names the check performed. **Completed** applies to the named run or deliverable. **Proposed** work still needs execution evidence.
 
