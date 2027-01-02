@@ -867,8 +867,279 @@ def test_interruption_after_final_append_resumes_zero_calls_and_valid_export(tmp
     assert full_stage["reused_checkpoint_count"] == 12
     assert full_stage["new_calls_this_run"] == 0
     assert full_stage["gpu_device_name"] == "NVIDIA L4"
+    # Peak sample allocated/reserved maxima reconstructed from predictions.jsonl even with 0 new calls!
+    assert full_stage["max_sample_peak_allocated_gib"] == 12.0
+    assert full_stage["peak_allocated_gib"] == 12.0
+    assert full_stage["peak_reserved_gib"] == 14.0
     export_man = json.loads((out_dir / full_stage["prediction_manifest_path"]).read_text(encoding="utf-8"))
     assert export_man["gpu_device_name"] == "NVIDIA L4"
+
+
+def test_smoke_item20_retry_then_crash_blocks_full_on_first_resume_and_reconstructs_peaks(
+    tmp_path, monkeypatch
+):
+    """Regression (6ec6eb5ee): smoke item 20 fails attempt 1, succeeds on retry, then crashes before terminal telemetry.
+
+    Error evidence must be persisted durably BEFORE retry; first resume must make 0 new calls,
+    reconstruct peak sample VRAM from predictions.jsonl, surface the recovered error, and BLOCK
+    full-dev. A subsequent clean manual restart then promotes cleanly to full-dev.
+    """
+    import src.dev_pair_worker as worker_mod
+
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    parquet, fsha, isha = _make_synthetic_dev_dataset(data_root, count=30, layout="repo")
+    projected, _ = project_inference_rows(
+        parquet,
+        data_root,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=30,
+    )
+    smoke_ids = [r["id"] for r in order_dev_samples(projected)[:20]]
+    item_20_id = smoke_ids[19]
+
+    call_log: list[dict] = []
+    # Smoke item 20 fails ONCE on attempt 1, succeeds on attempt 2 (in-run retry)
+    backend = _make_fake_backend(
+        call_log=call_log,
+        fail_plan={("Qwen/Qwen3-VL-4B-Instruct", item_20_id): [RuntimeError("item 20 transient fail")]},
+    )
+
+    real_atomic_json = worker_mod.atomic_json
+    real_append_record = worker_mod.append_record
+    tel_path = out_dir / "runs" / "Qwen3-VL-4B-Instruct" / "telemetry_smoke.json"
+
+    class _SimulatedHardCrash(BaseException):
+        pass
+
+    crash_state = {"armed": True, "crashed": False, "saw_durable_error_before_retry": False}
+    orig_generate = backend["generate"]
+
+    def checking_generate(model, processor, spec, image, question, instruction, max_new_tokens):
+        idx_num = int(question.split()[-1].rstrip("?"))
+        if f"synth_dev_{idx_num:04d}" == item_20_id and tel_path.is_file():
+            tel = json.loads(tel_path.read_text(encoding="utf-8"))
+            if tel.get("had_smoke_error_this_run") and tel.get("smoke_error_events", 0) >= 1:
+                crash_state["saw_durable_error_before_retry"] = True
+        return orig_generate(model, processor, spec, image, question, instruction, max_new_tokens)
+
+    backend["generate"] = checking_generate
+
+    def crashing_append(stream, record):
+        real_append_record(stream, record)
+        if crash_state["armed"] and record.get("status") == "ok" and record["id"] == item_20_id:
+            crash_state["crashed"] = True
+            raise _SimulatedHardCrash("Simulated SIGKILL right after retried item 20 append")
+
+    def skip_final_tel(path: Path, data):
+        if crash_state["crashed"] and path.name == "telemetry_smoke.json":
+            return
+        return real_atomic_json(path, data)
+
+    monkeypatch.setattr(worker_mod, "append_record", crashing_append)
+    monkeypatch.setattr(worker_mod, "atomic_json", skip_final_tel)
+
+    def exec_run(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        try:
+            ev = run_worker_request(req, runtime_backend=backend)
+            return 0 if ev["status"] == "complete" else 1
+        except _SimulatedHardCrash:
+            return 137
+
+    # Run 1: item 20 fails attempt 1 -> error persisted BEFORE retry -> succeeds attempt 2 -> SIGKILL before finally!
+    run1 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=30,
+        smoke_count_override=20,
+    )
+    assert crash_state["saw_durable_error_before_retry"] is True
+    assert run1["status"] == "failed"
+    assert run1["models"][0]["stages"]["full-dev"]["status"] == "blocked_by_smoke_failure"
+    # Verify on-disk telemetry_smoke.json stayed in_progress with durable error marker
+    mid_tel = json.loads(tel_path.read_text(encoding="utf-8"))
+    assert mid_tel["status"] == "in_progress"
+    assert mid_tel["had_smoke_error_this_run"] is True
+    assert mid_tel["smoke_error_events"] >= 1
+
+    # Resume 1 (first resume after crash): MUST make 0 new calls, reconstruct peaks, surface error, and BLOCK full-dev!
+    crash_state.update(armed=False, crashed=False)
+    calls_before_resume1 = len(call_log)
+    resume1 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=30,
+        smoke_count_override=20,
+    )
+    assert len(call_log) == calls_before_resume1  # ZERO new calls!
+    assert resume1["status"] == "failed"
+    s1 = resume1["models"][0]["stages"]["smoke"]
+    assert s1["completed"] == 20
+    assert s1["reused_checkpoint_count"] == 20
+    assert s1["new_calls_this_run"] == 0
+    assert s1["had_smoke_error_this_run"] is True
+    assert s1["smoke_error_events"] >= 1
+    assert s1["status"] == "smoke_recovered_requires_review"
+    assert s1["max_sample_peak_allocated_gib"] == 12.0
+    assert s1["peak_allocated_gib"] == 12.0
+    assert s1["peak_reserved_gib"] == 14.0
+    assert resume1["models"][0]["stages"]["full-dev"]["status"] == "blocked_by_smoke_failure"
+
+    # Resume 2 (clean manual restart after reviewing the surfaced error): 0 smoke calls + 10 full-dev calls -> complete!
+    resume2 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=30,
+        smoke_count_override=20,
+    )
+    assert resume2["status"] == "complete"
+    assert resume2["models"][0]["stages"]["smoke"]["new_calls_this_run"] == 0
+    assert resume2["models"][0]["stages"]["full-dev"]["reused_checkpoint_count"] == 20
+    assert resume2["models"][0]["stages"]["full-dev"]["new_calls_this_run"] == 10
+
+
+def test_partial_smoke_retry_then_crash_blocks_full_on_first_resume(tmp_path, monkeypatch):
+    """Regression (6ec6eb5ee): partial smoke crash (item 5 retried, crash at item 10) blocks full on first resume."""
+    import src.dev_pair_worker as worker_mod
+
+    data_root = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    parquet, fsha, isha = _make_synthetic_dev_dataset(data_root, count=25, layout="repo")
+    projected, _ = project_inference_rows(
+        parquet,
+        data_root,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=25,
+    )
+    smoke_ids = [r["id"] for r in order_dev_samples(projected)[:20]]
+    item_5_id = smoke_ids[4]
+    item_10_id = smoke_ids[9]
+
+    call_log: list[dict] = []
+    backend = _make_fake_backend(
+        call_log=call_log,
+        fail_plan={("Qwen/Qwen3-VL-4B-Instruct", item_5_id): [RuntimeError("item 5 transient fail")]},
+    )
+
+    real_atomic_json = worker_mod.atomic_json
+    real_append_record = worker_mod.append_record
+
+    class _SimulatedHardCrash(BaseException):
+        pass
+
+    crash_state = {"armed": True, "crashed": False}
+
+    def crashing_append(stream, record):
+        real_append_record(stream, record)
+        if crash_state["armed"] and record.get("status") == "ok" and record["id"] == item_10_id:
+            crash_state["crashed"] = True
+            raise _SimulatedHardCrash("Simulated SIGKILL at smoke item 10")
+
+    def skip_final_tel(path: Path, data):
+        if crash_state["crashed"] and path.name == "telemetry_smoke.json":
+            return
+        return real_atomic_json(path, data)
+
+    monkeypatch.setattr(worker_mod, "append_record", crashing_append)
+    monkeypatch.setattr(worker_mod, "atomic_json", skip_final_tel)
+
+    def exec_run(req_path: Path, _py: Path) -> int:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        try:
+            ev = run_worker_request(req, runtime_backend=backend)
+            return 0 if ev["status"] == "complete" else 1
+        except _SimulatedHardCrash:
+            return 137
+
+    # Run 1: item 5 fails & retries cleanly, crashes at item 10 before terminal telemetry
+    run1 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=25,
+        smoke_count_override=20,
+    )
+    assert run1["status"] == "failed"
+    assert run1["models"][0]["stages"]["smoke"]["completed"] == 10
+
+    # Resume 1: finishes remaining 10 smoke items cleanly, STILL surfaces prior interrupted smoke error and BLOCKS full-dev!
+    crash_state.update(armed=False, crashed=False)
+    resume1 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=25,
+        smoke_count_override=20,
+    )
+    assert resume1["status"] == "failed"
+    s1 = resume1["models"][0]["stages"]["smoke"]
+    assert s1["reused_checkpoint_count"] == 10
+    assert s1["new_calls_this_run"] == 10
+    assert s1["completed"] == 20
+    assert s1["had_smoke_error_this_run"] is True
+    assert s1["status"] == "smoke_recovered_requires_review"
+    assert resume1["models"][0]["stages"]["full-dev"]["status"] == "blocked_by_smoke_failure"
+
+    # Resume 2 (clean manual restart after review): 0 smoke calls + 5 full-dev calls -> complete!
+    resume2 = run_dev_pair(
+        data_root=data_root,
+        output_dir=out_dir,
+        mode="smoke_then_full",
+        models=["Qwen/Qwen3-VL-4B-Instruct"],
+        require_opt_in=True,
+        allow_live_run=True,
+        max_sample_retries=1,
+        worker_executor=exec_run,
+        expected_parquet_sha256=fsha,
+        expected_ids_lf_sha256=isha,
+        expected_row_count=25,
+        smoke_count_override=20,
+    )
+    assert resume2["status"] == "complete"
+    assert resume2["models"][0]["stages"]["smoke"]["new_calls_this_run"] == 0
+    assert resume2["models"][0]["stages"]["full-dev"]["reused_checkpoint_count"] == 20
+    assert resume2["models"][0]["stages"]["full-dev"]["new_calls_this_run"] == 5
 
 
 def test_zero_remaining_resume_fails_closed_without_bound_l4_telemetry_never_fabricates_gpu(tmp_path):

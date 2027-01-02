@@ -178,6 +178,20 @@ def _summarize_latencies(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _journal_peak_memory_gib(records: list[dict[str, Any]]) -> tuple[float, float]:
+    """Reconstruct maximum per-sample allocated/reserved VRAM from durable checkpoint records."""
+    max_alloc = 0.0
+    max_res = 0.0
+    for rec in records:
+        alloc = rec.get("sample_peak_allocated_gib")
+        res = rec.get("sample_peak_reserved_gib")
+        if isinstance(alloc, (int, float)) and not isinstance(alloc, bool) and math.isfinite(alloc) and alloc >= 0:
+            max_alloc = max(max_alloc, float(alloc))
+        if isinstance(res, (int, float)) and not isinstance(res, bool) and math.isfinite(res) and res >= 0:
+            max_res = max(max_res, float(res))
+    return round(max_alloc, 4), round(max_res, 4)
+
+
 def _default_runtime_backend() -> dict[str, Callable[..., Any]]:
     import torch
     from transformers import set_seed
@@ -336,6 +350,29 @@ def run_worker_request(
         stage=stage,
         model_manifest=model_manifest,
     )
+    # If an interrupted in_progress smoke run durably recorded smoke error(s) before crashing
+    # prior to terminal telemetry, carry that unreported smoke error forward so the first resume
+    # surfaces it and blocks automatic promotion to full-dev.
+    prior_was_interrupted_smoke = (
+        stage == "smoke" and prior_telemetry.get("status") == "in_progress"
+    )
+    prior_unreported_smoke_error = prior_was_interrupted_smoke and bool(
+        prior_telemetry.get("had_smoke_error_this_run")
+        or prior_telemetry.get("smoke_error_events", 0) > 0
+        or prior_telemetry.get("retry_attempts_this_run", 0) > 0
+        or prior_telemetry.get("failures")
+        or prior_telemetry.get("failed_ids")
+    )
+    carried_smoke_error_events = (
+        max(1, int(prior_telemetry.get("smoke_error_events", 0)))
+        if prior_unreported_smoke_error
+        else 0
+    )
+    carried_retry_attempts = (
+        int(prior_telemetry.get("retry_attempts_this_run", 0))
+        if prior_unreported_smoke_error
+        else 0
+    )
     evidence: dict[str, Any] = {
         "schema_version": "dev_pair_telemetry_v1",
         "split": DEV_PAIR_SPLIT,
@@ -359,9 +396,9 @@ def run_worker_request(
         "reused_checkpoint_count": reused_count,
         "legacy_blank_pruned_ids": legacy_blank_pruned_ids,
         "new_calls_this_run": 0,
-        "retry_attempts_this_run": 0,
-        "smoke_error_events": 0,
-        "had_smoke_error_this_run": False,
+        "retry_attempts_this_run": carried_retry_attempts,
+        "smoke_error_events": carried_smoke_error_events,
+        "had_smoke_error_this_run": prior_unreported_smoke_error,
         "blank_failed_ids": [],
         "failed_ids": [],
         "failures": [],
@@ -379,6 +416,31 @@ def run_worker_request(
         "load_seconds": float(prior_telemetry.get("load_seconds", 0.0)),
         "worker_seconds": float(prior_telemetry.get("worker_seconds", 0.0)),
     }
+
+    def _merge_journal_peaks(records: list[dict[str, Any]]) -> None:
+        j_alloc, j_res = _journal_peak_memory_gib(records)
+        evidence["max_sample_peak_allocated_gib"] = round(
+            max(evidence["max_sample_peak_allocated_gib"], j_alloc), 4
+        )
+        evidence["max_sample_peak_reserved_gib"] = round(
+            max(evidence["max_sample_peak_reserved_gib"], j_res), 4
+        )
+        evidence["peak_allocated_gib"] = round(
+            max(
+                evidence["peak_allocated_gib"],
+                evidence["load_peak_allocated_gib"],
+                evidence["max_sample_peak_allocated_gib"],
+            ),
+            4,
+        )
+        evidence["peak_reserved_gib"] = round(
+            max(
+                evidence["peak_reserved_gib"],
+                evidence["load_peak_reserved_gib"],
+                evidence["max_sample_peak_reserved_gib"],
+            ),
+            4,
+        )
 
     def _write_checkpoint_state(last_id: str | None) -> None:
         stage_done = sum(1 for sid in target_ids if sid in known)
@@ -414,6 +476,7 @@ def run_worker_request(
         )
         selected_records = [known[sid] for sid in target_ids]
         nonempty = sum(1 for r in selected_records if r["answer"].strip())
+        _merge_journal_peaks(selected_records)
         evidence.update(
             status="complete",
             completed=len(selected_records),
@@ -499,6 +562,11 @@ def run_worker_request(
                 for attempt in range(1, max_sample_retries + 2):
                     if attempt > 1:
                         evidence["retry_attempts_this_run"] += 1
+                        if stage == "smoke":
+                            evidence["had_smoke_error_this_run"] = True
+                            evidence["status"] = "in_progress"
+                            evidence["updated_utc"] = _utc_now()
+                            atomic_json(telemetry_path, evidence)
                     attempt_began = time.perf_counter()
                     try:
                         image = backend["load_image"](media_root / row["image"])
@@ -575,6 +643,7 @@ def run_worker_request(
                         )
                         if stage == "smoke":
                             evidence["smoke_error_events"] += 1
+                            evidence["had_smoke_error_this_run"] = True
                         _append_error_journal(
                             errors_path,
                             {
@@ -592,6 +661,10 @@ def run_worker_request(
                                 "timestamp_utc": _utc_now(),
                             },
                         )
+                        if stage == "smoke":
+                            evidence["status"] = "in_progress"
+                            evidence["updated_utc"] = _utc_now()
+                            atomic_json(telemetry_path, evidence)
                         evidence["failures"].append(
                             {
                                 "id": active_id,
@@ -621,6 +694,7 @@ def run_worker_request(
                         err_status = "blank_answer" if is_blank else "failed"
                         if stage == "smoke":
                             evidence["smoke_error_events"] += 1
+                            evidence["had_smoke_error_this_run"] = True
                         _append_error_journal(
                             errors_path,
                             {
@@ -638,6 +712,12 @@ def run_worker_request(
                                 "timestamp_utc": _utc_now(),
                             },
                         )
+                        if stage == "smoke":
+                            # Persist smoke error evidence durably BEFORE any retry so a crash
+                            # after a retried prediction still surfaces the error on resume.
+                            evidence["status"] = "in_progress"
+                            evidence["updated_utc"] = _utc_now()
+                            atomic_json(telemetry_path, evidence)
                         last_failure_was_blank = is_blank
                         last_failure_entry = {
                             "id": active_id,
@@ -737,6 +817,7 @@ def run_worker_request(
             evidence["worker_seconds"] + (time.perf_counter() - start), 3
         )
         selected_records = [known[sid] for sid in target_ids if sid in known]
+        _merge_journal_peaks(selected_records)
         nonempty = sum(1 for r in selected_records if r["answer"].strip())
         evidence["completed"] = len(selected_records)
         evidence["coverage"] = nonempty / len(samples) if samples else 0.0
